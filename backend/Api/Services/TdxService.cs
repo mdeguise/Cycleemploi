@@ -104,7 +104,8 @@ public class TdxService : ITdxService
         }
 
         var title = TicketTemplateRenderer.RenderInline(titleTemplate, values);
-        var description = TicketTemplateRenderer.RenderInline(descriptionTemplate, values);
+        // Same flag for IT when the "poste de retour" is outside the employee's regular positions (see RhApprovalNotice).
+        var description = RhApprovalNotice.Html(request, forIt: true) + TicketTemplateRenderer.RenderInline(descriptionTemplate, values);
 
         var payload = new
         {

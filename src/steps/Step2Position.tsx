@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useApi } from '../api/ApiContext';
 import { useWizard } from '../context/WizardContext';
 import type { EmployeeSelectionInfo, EmployeeSnapshot } from '../types';
 import { Field, SectionTitle } from '../components/FormField';
+import { PosteRetourPicker } from '../components/PosteRetourPicker';
+import type { PosteRetourChoix } from '../components/PosteRetourPicker';
 import { StepFooter } from '../components/StepFooter';
 import { BriefcaseIcon, InfoIcon } from '../components/icons';
 
@@ -20,64 +19,36 @@ const translateTypeEmploi = (value: string) => TYPE_EMPLOI_LABELS[value] ?? valu
 
 export function Step2Position() {
   const { request, setRequest } = useWizard();
-  const api = useApi();
   const sel = request.employee;
   const selected = sel.employee;
   const isReactivation = request.typeDemande === 'Réactivation';
   const demandePoste = isReactivation && sel.changePoste === 'Oui';
 
   // Réactivation: Workday often still shows the PREVIOUS primary position when the manager submits (RH corrects it
-  // afterwards). So the manager says whether the person changes position; when so, they
-  // pick the new one here (type a few letters) and the IT and RH tickets show it.
-  const { data: postes = [] } = useQuery({
-    queryKey: ['employees', 'positions'],
-    queryFn: () => api.employees.positions(),
-    enabled: demandePoste,
-    staleTime: 10 * 60 * 1000,
-  });
-  const [saisi, setSaisi] = useState<string | null>(null);
-
+  // afterwards). So the manager says whether the person changes position; when so, they pick the new one among the
+  // positions the employee has held (or « Autre », which needs RH approval — see PosteRetourPicker).
   const update = (patch: Partial<EmployeeSelectionInfo>) =>
     setRequest((prev) => ({ ...prev, employee: { ...prev.employee, ...patch } }));
 
-  /** Back to the position Workday shows — the "same position" case, and an unlisted/erased title. */
+  /** Back to the position Workday shows — the "same position" case, and an erased/unusable choice. */
   const withWorkdayPosition = (emp: EmployeeSnapshot): EmployeeSnapshot => ({
     ...emp,
     poste: emp.posteWorkday ?? emp.poste,
     codeEmploi: emp.codeEmploiWorkday ?? emp.codeEmploi,
     departement: emp.departementWorkday ?? emp.departement,
+    posteHorsHistorique: false,
   });
 
   const repondre = (valeur: 'Oui' | 'Non') => {
-    setSaisi(null);
     update({ changePoste: valeur, ...(selected ? { employee: withWorkdayPosition(selected) } : {}) });
   };
 
-  // Free text: the Workday list only suggests. A title from the list brings its job code and department; any other
-  // title is kept as typed, with no job code (the old one belongs to the old position) — RH confirms it in Workday.
-  const choisirPoste = (valeur: string) => {
+  const choisirPoste = (choix: PosteRetourChoix | null) => {
     if (!selected) return;
-    setSaisi(valeur);
-    const texte = valeur.trim();
-    const trouve = postes.find((p) => p.poste.toLowerCase() === texte.toLowerCase());
-    if (!texte || texte.toLowerCase() === (selected.posteWorkday ?? '').trim().toLowerCase()) {
-      update({ employee: withWorkdayPosition(selected) });
-      return;
-    }
     update({
-      employee: trouve
-        ? {
-            ...selected,
-            poste: trouve.poste,
-            codeEmploi: trouve.codeEmploi ?? selected.codeEmploiWorkday ?? selected.codeEmploi,
-            departement: trouve.departement ?? selected.departementWorkday ?? selected.departement,
-          }
-        : {
-            ...selected,
-            poste: texte,
-            codeEmploi: '',
-            departement: selected.departementWorkday ?? selected.departement,
-          },
+      employee: choix
+        ? { ...selected, poste: choix.poste, codeEmploi: choix.codeEmploi, departement: choix.departement, posteHorsHistorique: choix.horsHistorique }
+        : withWorkdayPosition(selected),
     });
   };
 
@@ -88,8 +59,6 @@ export function Step2Position() {
     codeEmploi: selected?.codeEmploiWorkday ?? selected?.codeEmploi ?? '',
     departement: selected?.departementWorkday ?? selected?.departement ?? '',
   };
-  const texteSaisi = saisi ?? (posteChoisi ? selected!.poste : '');
-  const saisiInvalide = texteSaisi.trim() !== '' && !posteChoisi;
 
   return (
     <div className="step-panel">
@@ -163,29 +132,15 @@ export function Step2Position() {
                 </div>
               </Field>
 
-              {demandePoste && (
-                <Field label="À quel poste l'employé va-t-il revenir?" required valid={posteChoisi}>
-                  <input
-                    type="text"
-                    list="postes-retour"
-                    value={texteSaisi}
-                    onChange={(ev) => choisirPoste(ev.target.value)}
-                    placeholder="Entrez le poste (quelques lettres pour obtenir les suggestions de Workday)"
-                    autoComplete="off"
-                  />
-                  <datalist id="postes-retour">
-                    {postes.map((p) => (
-                      <option key={p.poste} value={p.poste} />
-                    ))}
-                  </datalist>
-                  <div className="field-hint">
-                    {saisiInvalide ? (
-                      <>Indiquez un poste différent de celui de Workday.</>
-                    ) : (
-                      <>Le poste indiqué sera transmis aux équipes TI et RH, qui le confirmeront dans Workday.</>
-                    )}
-                  </div>
-                </Field>
+              {demandePoste && selected && (
+                <PosteRetourPicker
+                  employeeId={selected.workdayEmployeeId}
+                  posteWorkday={actuel.poste}
+                  codeWorkday={actuel.codeEmploi}
+                  departementWorkday={actuel.departement}
+                  poste={selected.poste}
+                  onChange={choisirPoste}
+                />
               )}
             </div>
           )}

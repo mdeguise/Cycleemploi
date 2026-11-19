@@ -19,6 +19,7 @@ public class RequestsController : ControllerBase
     private readonly RequestNumberService _requestNumbers;
     private readonly RequestAuthorizationService _authz;
     private readonly IAdDirectoryService _ad;
+    private readonly IPositionHistoryService _positionHistory;
     private readonly ITicketOrchestrationService _orchestration;
     private readonly IWebHostEnvironment _env;
     private readonly ILogger<RequestsController> _logger;
@@ -41,6 +42,7 @@ public class RequestsController : ControllerBase
         RequestNumberService requestNumbers,
         RequestAuthorizationService authz,
         IAdDirectoryService ad,
+        IPositionHistoryService positionHistory,
         ITicketOrchestrationService orchestration,
         IWebHostEnvironment env,
         ILogger<RequestsController> logger)
@@ -50,6 +52,7 @@ public class RequestsController : ControllerBase
         _requestNumbers = requestNumbers;
         _authz = authz;
         _ad = ad;
+        _positionHistory = positionHistory;
         _orchestration = orchestration;
         _env = env;
         _logger = logger;
@@ -105,8 +108,17 @@ public class RequestsController : ControllerBase
                     .Select(w => w.PositionTitle).FirstOrDefaultAsync(ct);
                 emp.PositionWorkdayAtSubmit = wdTitle;
                 emp.PositionLastFollowed = wdTitle;
-                // The "poste de retour" is free text: a title Workday does not know yet (new position) is accepted as typed;
-                // the tickets ask RH to confirm it in Workday.
+
+                // A "poste de retour" that is neither what Workday shows nor a position the employee has held (their
+                // history, as WebShowMe shows it) is « Autre »: RH must approve the request before any account is
+                // created, and the tickets say so. Decided here from the server's own data, never from the browser.
+                // The title itself is free text: one Workday does not know yet (a new position) is accepted as typed.
+                var chosen = emp.PositionSnapshot?.Trim();
+                if (!string.IsNullOrEmpty(chosen) && !string.Equals(chosen, wdTitle?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    var history = await _positionHistory.GetAsync(emp.WorkdayEmployeeId, ct);
+                    emp.PositionOutsideHistory = !history.Any(h => string.Equals(h.Poste, chosen, StringComparison.OrdinalIgnoreCase));
+                }
             }
         }
 

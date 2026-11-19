@@ -21,6 +21,8 @@ export interface EmployeeSnapshot {
   posteWorkday?: string;
   codeEmploiWorkday?: string;
   departementWorkday?: string;
+  /** UI only: the chosen poste de retour is « Autre » (not among the employee's regular positions) — RH must approve. */
+  posteHorsHistorique?: boolean;
 }
 
 export interface EmployeeSelectionInfo {

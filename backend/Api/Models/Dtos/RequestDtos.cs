@@ -9,6 +9,9 @@ public class RequestEmployeeDto
     public string? CodeEmploiSnapshot { get; set; }
     public string? TypeEmploiSnapshot { get; set; }
     public string? GestionnaireSnapshot { get; set; }
+
+    /// <summary>Output only (set by the server): the "poste de retour" is not among the employee's regular positions.</summary>
+    public bool PositionOutsideHistory { get; set; }
 }
 
 /// <summary>Full request shape returned by GET/POST — mirrors src/types.ts's OnboardingRequest

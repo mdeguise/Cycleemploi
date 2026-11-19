@@ -17,10 +17,11 @@ import {
   ELEVATED_APPROVAL_LIMIT_EMAILS,
   formatLimit,
 } from '../steps/StepD365Dynaway';
-import type { EmployeeDto, PositionOptionDto, SubmitRequestDto } from '../api/types';
+import type { EmployeeDto, SubmitRequestDto } from '../api/types';
 import tremblantLogo from '../assets/logo-tremblant.png';
 import { ReportIssueButton } from '../issues/IssueReporter';
 import { pressable } from '../utils/a11y';
+import { PosteRetourPicker } from '../components/PosteRetourPicker';
 
 function initials(prenom: string, nom: string) {
   return `${prenom[0] ?? ''}${nom[0] ?? ''}`.toUpperCase();
@@ -77,8 +78,11 @@ interface BatchRow {
   regleDePayeCommentaire: string;
   /** Réactivation only: "l'employé change-t-il du poste actuel?" — same question as the wizard's Poste et département step ('Oui' = another position). */
   changePoste: '' | 'Oui' | 'Non';
-  /** Réactivation only, when changePoste is 'Oui': the "poste de retour" as typed by the manager. */
+  /** Réactivation only, when changePoste is 'Oui': the "poste de retour" chosen (history position or « Autre ») and its
+   * job code / department; null until a usable one is chosen. */
   posteRetour: string | null;
+  posteRetourCode: string;
+  posteRetourDept: string;
   /** null = this row follows the shared default profile below; non-null = it has its own. */
   customProfile: Profile | null;
   /** null = no D365 access needed for this person — always per-row, never shared. */
@@ -94,6 +98,8 @@ const makeRow = (): BatchRow => ({
   regleDePayeCommentaire: '',
   changePoste: '',
   posteRetour: null,
+  posteRetourCode: '',
+  posteRetourDept: '',
   customProfile: null,
   d365: null,
 });
@@ -436,22 +442,9 @@ export function BatchOnboardingPage() {
   const includeTerminated = typeDemande === 'Réactivation';
 
   // Réactivation: Workday often still shows the OLD primary position when the manager submits (RH corrects it
-  // afterwards), so each person gets a "poste de retour" — the IT and RH tickets show it. Same list as the wizard.
-  const { data: postes = [] } = useQuery({
-    queryKey: ['employees', 'positions'],
-    queryFn: () => api.employees.positions(),
-    enabled: includeTerminated,
-    staleTime: 10 * 60 * 1000,
-  });
-
-  /** The position picked for this row when the answer is "Oui" (changes position), resolved against the Workday list and different from the one Workday shows. */
-  const posteChoisi = (row: BatchRow): PositionOptionDto | undefined => {
-    if (!includeTerminated || row.changePoste !== 'Oui' || row.posteRetour === null || !row.employee) return undefined;
-    const saisi = row.posteRetour.trim().toLowerCase();
-    if (saisi === (row.employee.poste ?? '').trim().toLowerCase()) return undefined;
-    return postes.find((p) => p.poste.toLowerCase() === saisi);
-  };
-  /** Free text: the position typed for this row when the answer is "Oui", if it differs from Workday's (listed or not). */
+  // afterwards), so each person gets a "poste de retour" — the IT and RH tickets show it. Same picker as the wizard:
+  // the positions the employee has held, or « Autre » (RH approval).
+  /** The position chosen for this row when the answer is "Oui" (changes position), if usable. */
   const posteDemande = (row: BatchRow): string | undefined => {
     if (!includeTerminated || row.changePoste !== 'Oui' || !row.employee) return undefined;
     const saisi = (row.posteRetour ?? '').trim();
@@ -464,9 +457,6 @@ export function BatchOnboardingPage() {
     if (row.changePoste === '') return true;
     return row.changePoste === 'Oui' && !posteDemande(row);
   };
-  /** Something typed that is just Workday's own position — drives the hint. */
-  const posteSaisiInvalide = (row: BatchRow) =>
-    row.changePoste === 'Oui' && !!row.posteRetour?.trim() && !posteDemande(row);
 
   const updateRow = (id: string, patch: Partial<BatchRow>) =>
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -514,7 +504,6 @@ export function BatchOnboardingPage() {
   const buildDto = (row: BatchRow): SubmitRequestDto => {
     const p = profileFor(row);
     const e = row.employee!;
-    const choisi = posteChoisi(row);
     const demande = posteDemande(row);
     const systemesAcces = row.d365 ? [...p.systemesAcces, ACCES_D365] : p.systemesAcces;
     return {
@@ -525,8 +514,8 @@ export function BatchOnboardingPage() {
           nameSnapshot: `${e.prenom} ${e.nom}`,
           positionSnapshot: demande ?? e.poste ?? null,
           // A title typed by hand has no known job code (the old one belongs to the old position); RH confirms it.
-          departementSnapshot: choisi?.departement ?? e.departement ?? null,
-          codeEmploiSnapshot: demande ? (choisi?.codeEmploi ?? '') : (e.codeEmploi ?? null),
+          departementSnapshot: demande ? (row.posteRetourDept || e.departement || null) : (e.departement ?? null),
+          codeEmploiSnapshot: demande ? row.posteRetourCode : (e.codeEmploi ?? null),
           typeEmploiSnapshot: e.typeEmploi ?? null,
           gestionnaireSnapshot: e.gestionnaire ?? null,
         },
@@ -677,12 +666,6 @@ export function BatchOnboardingPage() {
             </div>
           )}
 
-          <datalist id="postes-retour-lot">
-            {postes.map((p) => (
-              <option key={p.poste} value={p.poste} />
-            ))}
-          </datalist>
-
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {rows.map((row) => {
               const result = results[row.id];
@@ -695,8 +678,8 @@ export function BatchOnboardingPage() {
                       <EmployeeCell
                         employee={row.employee}
                         includeTerminated={includeTerminated}
-                        onSelect={(e) => updateRow(row.id, { employee: e, changePoste: '', posteRetour: null })}
-                        onClear={() => updateRow(row.id, { employee: null, changePoste: '', posteRetour: null })}
+                        onSelect={(e) => updateRow(row.id, { employee: e, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
+                        onClear={() => updateRow(row.id, { employee: null, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
                       />
                     </div>
                     <div style={{ flex: '0 0 150px' }}>
@@ -768,7 +751,7 @@ export function BatchOnboardingPage() {
                         >
                           <select
                             value={row.changePoste}
-                            onChange={(ev) => updateRow(row.id, { changePoste: ev.target.value as '' | 'Oui' | 'Non', posteRetour: null })}
+                            onChange={(ev) => updateRow(row.id, { changePoste: ev.target.value as '' | 'Oui' | 'Non', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
                           >
                             <option value="">Sélectionner</option>
                             <option value="Oui">Oui</option>
@@ -778,23 +761,20 @@ export function BatchOnboardingPage() {
                       </div>
                       {row.changePoste === 'Oui' && (
                         <div style={{ flex: '2 1 360px' }}>
-                          <Field label="À quel poste l'employé va-t-il revenir?" required valid={!!posteDemande(row)}>
-                            <input
-                              type="text"
-                              list="postes-retour-lot"
-                              value={row.posteRetour ?? ''}
-                              onChange={(ev) => updateRow(row.id, { posteRetour: ev.target.value })}
-                              placeholder="Entrez le poste (quelques lettres pour obtenir les suggestions de Workday)"
-                              autoComplete="off"
-                            />
-                            <div className="field-hint">
-                              {posteSaisiInvalide(row) ? (
-                                <>Indiquez un poste différent de celui de Workday.</>
-                              ) : (
-                                <>Le poste indiqué sera transmis aux équipes TI et RH, qui le confirmeront dans Workday.</>
-                              )}
-                            </div>
-                          </Field>
+                          <PosteRetourPicker
+                            employeeId={row.employee.employeeId}
+                            posteWorkday={row.employee.poste ?? ''}
+                            codeWorkday={row.employee.codeEmploi}
+                            departementWorkday={row.employee.departement}
+                            poste={row.posteRetour ?? row.employee.poste ?? ''}
+                            onChange={(c) =>
+                              updateRow(row.id, {
+                                posteRetour: c?.poste ?? null,
+                                posteRetourCode: c?.codeEmploi ?? '',
+                                posteRetourDept: c?.departement ?? '',
+                              })
+                            }
+                          />
                         </div>
                       )}
                     </div>

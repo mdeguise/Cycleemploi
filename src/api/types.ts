@@ -16,6 +16,17 @@ export interface EmployeeDto {
 }
 
 /** One position title currently held in Workday — the Réactivation "poste de retour" picker. */
+/** A position the employee has held (Workday + the former system) — the same list WebShowMe shows. */
+export interface PositionHistoryDto {
+  poste: string;
+  codeEmploi?: string | null;
+  departement?: string | null;
+  /** 'Workday' | 'eEmpACT' | 'Both' */
+  source: string;
+  debutPoste?: string | null;
+  finPoste?: string | null;
+}
+
 export interface PositionOptionDto {
   poste: string;
   codeEmploi?: string | null;

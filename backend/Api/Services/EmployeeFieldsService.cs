@@ -21,7 +21,10 @@ public class EmployeeFieldsService : IEmployeeFieldsService
         var avant = employee.PositionWorkdayAtSubmit;
         if (string.IsNullOrWhiteSpace(avant) || string.Equals(avant, employee.PositionSnapshot, StringComparison.OrdinalIgnoreCase))
             return poste;
-        return $"{poste} (poste de retour demandé par le gestionnaire — Workday affichait : {avant} — à confirmer par RH)";
+        var outside = employee.PositionOutsideHistory
+            ? " — HORS des postes réguliers de l'employé : approbation des RH requise avant toute création de compte"
+            : "";
+        return $"{poste} (poste de retour demandé par le gestionnaire — Workday affichait : {avant} — à confirmer par RH{outside})";
     }
 
     public async Task<Dictionary<string, string?>> ResolveAsync(RequestEmployee employee, CancellationToken ct)

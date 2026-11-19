@@ -21,10 +21,14 @@ public class PositionWatcher(
     AppDbContext db,
     WorkdayContext workday,
     ITdxService tdx,
+    IFreshdeskService freshdesk,
     ILogger<PositionWatcher> logger) : IPositionWatcher
 {
     /// <summary>How long after submission a reactivation is still followed.</summary>
     private static readonly TimeSpan Window = TimeSpan.FromDays(30);
+
+    /// <summary>How long after submission we still wait for RH to close their ticket (RH approval can take a while).</summary>
+    private static readonly TimeSpan RhWindow = TimeSpan.FromDays(90);
 
     public async Task<PositionWatchResult> RunOnceAsync(bool dryRun, CancellationToken ct)
     {
@@ -105,9 +109,83 @@ public class PositionWatcher(
             }
         }
 
+        var rh = await RhVerificationAsync(dryRun, details, ct);
+        changed += rh.Notified;
+        errors += rh.Errors;
+
         if (changed > 0 || errors > 0)
-            logger.LogInformation("Position follow-up: {Checked} checked, {Changed} changed, {Errors} errors", candidates.Count, changed, errors);
-        return new PositionWatchResult(candidates.Count, changed, errors, details);
+            logger.LogInformation("Position follow-up: {Checked} checked, {Changed} changed, {Errors} errors", candidates.Count + rh.Checked, changed, errors);
+        return new PositionWatchResult(candidates.Count + rh.Checked, changed, errors, details);
+    }
+
+    /// <summary>A Réactivation whose "poste de retour" is outside the employee's regular positions waits for RH approval
+    /// (the RH - Général Freshdesk ticket says so). When RH closes that ticket, a note is added to the TDX ticket: the
+    /// verification is done, check WebShowMe for the right position. Once per employee (RhVerificationNotifiedAt).</summary>
+    private async Task<(int Checked, int Notified, int Errors)> RhVerificationAsync(bool dryRun, List<string> details, CancellationToken ct)
+    {
+        var since = DateTime.UtcNow - RhWindow;
+        var pending = await db.RequestEmployees
+            .Include(e => e.Request)
+            .Where(e => e.PositionOutsideHistory && e.RhVerificationNotifiedAt == null && e.Request.SubmittedAt >= since)
+            .ToListAsync(ct);
+
+        int notified = 0, errors = 0;
+        foreach (var e in pending)
+        {
+            try
+            {
+                var fd = await db.RequestTickets.AsNoTracking().FirstOrDefaultAsync(t =>
+                    t.RequestId == e.RequestId && t.Kind == TicketKind.Freshdesk && t.Outcome == TicketOutcome.Created, ct);
+                if (fd is null || !long.TryParse(fd.TicketNumber, out var fdId)) continue;
+
+                var status = await freshdesk.GetTicketStatusAsync(fdId, ct);
+                if (status.State != LiveTicketState.Closed) continue; // still open, or unreachable: try again next hour
+
+                var requestNumber = e.Request.RequestNumber;
+                var tdxTicket = await db.RequestTickets.AsNoTracking().FirstOrDefaultAsync(t =>
+                    t.RequestId == e.RequestId && t.Kind == TicketKind.Tdx && t.Outcome == TicketOutcome.Created
+                    && (t.RequestEmployeeId == e.RequestEmployeeId || t.RequestEmployeeId == null), ct);
+                var hasTdx = tdxTicket is not null && int.TryParse(tdxTicket.TicketNumber, out _);
+
+                if (dryRun)
+                {
+                    notified++;
+                    details.Add($"(simulation) {requestNumber}: RH a fermé le billet Freshdesk {fdId} ({status.Label}) → note au billet TDX {(hasTdx ? tdxTicket!.TicketNumber : "(aucun billet TDX)")} pour {e.NameSnapshot}");
+                    continue;
+                }
+
+                if (hasTdx)
+                {
+                    var wd = await workday.WorkdayDemographics.AsNoTracking()
+                        .Where(w => w.EmployeeId == e.WorkdayEmployeeId && w.PrimaryJob == true)
+                        .Select(w => w.PositionTitle).FirstOrDefaultAsync(ct);
+                    var text =
+                        $"Les RH ont fermé le billet Freshdesk RH - Général n° {fdId} ({status.Label}) : la vérification du poste de retour est faite — réactivation de {e.NameSnapshot} ({e.WorkdayEmployeeId}), demande {requestNumber}.\n" +
+                        $"Poste de retour demandé par le gestionnaire (hors des postes réguliers de l'employé) : {e.PositionSnapshot}\n" +
+                        $"Poste principal actuellement dans Workday : {wd ?? "(introuvable)"}\n" +
+                        "Veuillez vérifier dans WebShowMe que le bon poste est affiché avant de poursuivre (création du compte et des accès).";
+                    try { await tdx.AddFeedEntryAsync(int.Parse(tdxTicket!.TicketNumber!), text, ct); }
+                    catch (Exception ex)
+                    {
+                        // Left unmarked: the next hourly run retries.
+                        logger.LogWarning(ex, "Could not note TDX ticket {Ticket} after RH closed Freshdesk {Fd} for {Request}", tdxTicket!.TicketNumber, fdId, requestNumber);
+                        errors++;
+                        continue;
+                    }
+                }
+
+                e.RhVerificationNotifiedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                notified++;
+                details.Add($"{requestNumber}: RH a fermé le billet Freshdesk {fdId} → note au billet TDX {(hasTdx ? tdxTicket!.TicketNumber : "(aucun billet TDX)")} ({e.NameSnapshot})");
+            }
+            catch (Exception ex)
+            {
+                errors++;
+                logger.LogError(ex, "RH verification follow-up failed for request employee {Id}", e.RequestEmployeeId);
+            }
+        }
+        return (pending.Count, notified, errors);
     }
 
     private static bool Same(string? a, string? b) =>

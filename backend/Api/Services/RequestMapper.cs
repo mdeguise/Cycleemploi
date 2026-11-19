@@ -26,6 +26,7 @@ public static class RequestMapper
             WorkdayEmployeeId = e.WorkdayEmployeeId,
             NameSnapshot = e.NameSnapshot,
             PositionSnapshot = e.PositionSnapshot,
+            PositionOutsideHistory = e.PositionOutsideHistory,
             DepartementSnapshot = e.DepartementSnapshot,
             CodeEmploiSnapshot = e.CodeEmploiSnapshot,
             TypeEmploiSnapshot = e.TypeEmploiSnapshot,

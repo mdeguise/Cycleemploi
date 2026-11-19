@@ -1,5 +1,6 @@
 import type { ApiClient } from './client';
-import type { PositionOptionDto,
+import type { PositionHistoryDto,
+  PositionOptionDto,
   AdAccountDto,
   AdminRequestDetailDto,
   AttachmentDto,
@@ -81,6 +82,8 @@ export function createApi(client: ApiClient) {
         ),
       getById: (workdayId: number) => client.get<EmployeeDto>(`/api/employees/${workdayId}`),
       positions: () => client.get<PositionOptionDto[]>('/api/employees/positions'),
+      positionHistory: (workdayEmployeeId: string) =>
+        client.get<PositionHistoryDto[]>(`/api/employees/${encodeURIComponent(workdayEmployeeId)}/position-history`),
     },
     requests: {
       /** Creates AND submits in one call — no partial-save state. See SubmitRequestDto. */

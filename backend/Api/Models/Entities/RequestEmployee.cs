@@ -27,4 +27,13 @@ public class RequestEmployee
     /// <summary>Last Workday primary position the nightly follow-up (PositionWatchService) has already reported
     /// on the TDX ticket, so a change is announced once.</summary>
     public string? PositionLastFollowed { get; set; }
+
+    /// <summary>RÉACTIVATION only: the manager chose a "poste de retour" that is neither the position Workday shows
+    /// nor one the employee has held before (their job history, as WebShowMe shows it). Computed by the server at
+    /// submission. When true the tickets tell RH to approve the request before any account is created, and
+    /// PositionWatchService notes the TDX ticket once RH closes their Freshdesk ticket.</summary>
+    public bool PositionOutsideHistory { get; set; }
+
+    /// <summary>When the TDX ticket was told that RH closed their ticket (the verification is done); null until then.</summary>
+    public DateTime? RhVerificationNotifiedAt { get; set; }
 }

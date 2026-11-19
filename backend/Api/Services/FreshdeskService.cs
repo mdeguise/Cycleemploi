@@ -33,7 +33,9 @@ public class FreshdeskService : IFreshdeskService
     {
         var isOffboarding = request.RequestType == RequestType.Offboarding;
         var subject = await BuildSubjectAsync(request, isOffboarding, ct);
-        var description = await BuildMainContentAsync(request, isOffboarding, ct);
+        // RH - Général is the ticket RH works from: a "poste de retour" outside the employee's regular positions is flagged
+        // at the very top (see RhApprovalNotice).
+        var description = RhApprovalNotice.Html(request, forIt: false) + await BuildMainContentAsync(request, isOffboarding, ct);
 
         var payload = new
         {

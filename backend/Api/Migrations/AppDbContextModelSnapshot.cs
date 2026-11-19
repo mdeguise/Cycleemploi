@@ -853,6 +853,9 @@ namespace TremblantLifecycle.Api.Migrations
                     b.Property<string>("PositionLastFollowed")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("PositionOutsideHistory")
+                        .HasColumnType("bit");
+
                     b.Property<string>("PositionSnapshot")
                         .HasColumnType("nvarchar(max)");
 
@@ -861,6 +864,9 @@ namespace TremblantLifecycle.Api.Migrations
 
                     b.Property<int>("RequestId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("RhVerificationNotifiedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("TypeEmploiSnapshot")
                         .HasColumnType("nvarchar(max)");

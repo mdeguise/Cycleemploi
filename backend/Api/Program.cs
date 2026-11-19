@@ -63,6 +63,7 @@ builder.Services.AddScoped<ID365ApproverService, D365ApproverService>();
 builder.Services.AddScoped<ID365ViewerService, D365ViewerService>();
 builder.Services.AddScoped<ITicketTemplateService, TicketTemplateService>();
 builder.Services.AddScoped<IEmployeeFieldsService, EmployeeFieldsService>();
+builder.Services.AddScoped<IPositionHistoryService, PositionHistoryService>();
 builder.Services.AddScoped<IRequestTicketService, RequestTicketService>();
 builder.Services.AddScoped<ITicketOrchestrationService, TicketOrchestrationService>();
 builder.Services.AddScoped<IPositionWatcher, PositionWatcher>();

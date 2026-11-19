@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TremblantLifecycle.Api.Data;
 using TremblantLifecycle.Api.Models.Dtos;
+using TremblantLifecycle.Api.Services;
 
 namespace TremblantLifecycle.Api.Controllers;
 
@@ -12,10 +13,12 @@ namespace TremblantLifecycle.Api.Controllers;
 public class EmployeesController : ControllerBase
 {
     private readonly WorkdayContext _workday;
+    private readonly IPositionHistoryService _positionHistory;
 
-    public EmployeesController(WorkdayContext workday)
+    public EmployeesController(WorkdayContext workday, IPositionHistoryService positionHistory)
     {
         _workday = workday;
+        _positionHistory = positionHistory;
     }
 
     /// <summary>Searches WorkdayDemographic by number/last name/first name, collapsed to one row per
@@ -97,6 +100,23 @@ public class EmployeesController : ControllerBase
         return Ok(list);
     }
 
+    /// <summary>The positions this employee has held (Workday + the former system), the same list WebShowMe shows —
+    /// the choices offered for a Réactivation "poste de retour". Anything else is « Autre » and needs RH approval.</summary>
+    [HttpGet("{workdayId}/position-history")]
+    public async Task<ActionResult<List<PositionHistoryDto>>> PositionHistory(string workdayId, CancellationToken ct)
+    {
+        var items = await _positionHistory.GetAsync(workdayId, ct);
+        return Ok(items.Select(i => new PositionHistoryDto
+        {
+            Poste = i.Poste,
+            CodeEmploi = i.CodeEmploi,
+            Departement = i.Departement,
+            Source = i.Source,
+            DebutPoste = i.FirstDate,
+            FinPoste = i.LastDate
+        }).ToList());
+    }
+
     [HttpGet("{workdayId}")]
     public async Task<ActionResult<EmployeeDto>> GetById(string workdayId, CancellationToken ct)
     {
@@ -118,6 +138,17 @@ public class EmployeesController : ControllerBase
 
         return employee is null ? NotFound() : Ok(employee);
     }
+}
+
+public class PositionHistoryDto
+{
+    public string Poste { get; set; } = "";
+    public string? CodeEmploi { get; set; }
+    public string? Departement { get; set; }
+    /// <summary>'Workday', 'eEmpACT' or 'Both'.</summary>
+    public string Source { get; set; } = "";
+    public DateOnly? DebutPoste { get; set; }
+    public DateOnly? FinPoste { get; set; }
 }
 
 public class PositionOptionDto
