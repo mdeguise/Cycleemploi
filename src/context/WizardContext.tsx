@@ -75,6 +75,7 @@ function toSubmitDto(request: OnboardingRequest): SubmitRequestDto {
             },
           ]
         : [],
+    ccEmails: isOffboarding ? [] : request.ccEmails.map((c) => c.email),
     dateEntreePrevue: request.employee.dateEntreePrevue || null,
     regleDePaye: request.employee.regleDePaye || null,
     regleDePayeCommentaire: request.employee.regleDePayeCommentaire || null,

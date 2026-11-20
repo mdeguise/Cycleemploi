@@ -182,7 +182,8 @@ public class TicketOrchestrationService : ITicketOrchestrationService
             var subject = $"[Cycle Emploi] Confirmation de soumission — demande #{request.RequestNumber}";
             var plainText = RenderPlainText(request, tickets, sections);
             var html = RenderHtml(request, tickets, sections);
-            await _email.SendAsync(subject, plainText, html, [request.RequesterEmail], ct);
+            var cc = (request.NotificationCc ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            await _email.SendAsync(subject, plainText, html, [request.RequesterEmail], cc, ct);
         }
         catch (Exception emailEx)
         {

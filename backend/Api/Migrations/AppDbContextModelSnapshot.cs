@@ -755,6 +755,9 @@ namespace TremblantLifecycle.Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("NotificationCc")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("RequestNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");

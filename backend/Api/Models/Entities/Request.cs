@@ -55,6 +55,11 @@ public class Request
     /// failed ticket would silently raise it under the admin's name.</summary>
     public string? RequesterEmail { get; set; }
 
+    /// <summary>Onboarding/Réactivation only: other people (typically a manager covering for the requester) who also
+    /// receive the end-of-request confirmation e-mail, ';'-separated. Validated against Workday addresses at submission;
+    /// they get the confirmation only, not the ticket replies.</summary>
+    public string? NotificationCc { get; set; }
+
     public ICollection<RequestEmployee> Employees { get; set; } = new List<RequestEmployee>();
     public OnboardingDetail? OnboardingDetail { get; set; }
     public OnboardingConfidentialComment? OnboardingConfidentialComment { get; set; }

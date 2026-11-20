@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useWizard } from '../context/WizardContext';
 import { ApiError } from '../api/client';
+import { CcPicker } from '../components/CcPicker';
 import { StepFooter } from '../components/StepFooter';
 import { SubmissionModal } from '../components/SubmissionModal';
 import {
@@ -33,7 +34,7 @@ function extractSubmitErrorMessage(err: unknown): string {
 }
 
 export function Step6Review() {
-  const { request, goToStep, submitRequest, resetForNewRequest } = useWizard();
+  const { request, setRequest, goToStep, submitRequest, resetForNewRequest } = useWizard();
   const { employee: e, access: a, equipment: eq, applications: apps, d365: d, comments: c } = request;
   const selected = e.employee;
   const [showConfirmation, setShowConfirmation] = useState(false);
@@ -368,6 +369,8 @@ export function Step6Review() {
           </div>
         </div>
       </div>
+
+      <CcPicker value={request.ccEmails} onChange={(ccEmails) => setRequest((prev) => ({ ...prev, ccEmails }))} />
 
       {submitError && (
         <div className="required-note" style={{ color: 'var(--tremblant-red-dark)' }}>

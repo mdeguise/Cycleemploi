@@ -239,6 +239,27 @@ public class RequestsController : ControllerBase
             });
         }
 
+        // People copied on the confirmation e-mail (a manager covering during the requester's absence). Only for an
+        // embauche / réactivation, only real Workday addresses (the server never mails an address typed by hand),
+        // never the requester again, at most 5.
+        if (requestType is RequestType.Onboarding or RequestType.Reactivation && dto.CcEmails.Count > 0)
+        {
+            var wanted = dto.CcEmails
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim().ToLowerInvariant())
+                .Where(e => !string.Equals(e, requester.Email?.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Distinct()
+                .ToList();
+            if (wanted.Count > 5) return BadRequest("Vous pouvez mettre au plus 5 personnes en copie.");
+            var known = await _workday.WorkdayDemographics.AsNoTracking()
+                .Where(w => (w.WorkEmail != null && wanted.Contains(w.WorkEmail.ToLower())) || (w.Email != null && wanted.Contains(w.Email.ToLower())))
+                .Select(w => (w.WorkEmail ?? w.Email)!.ToLower())
+                .ToListAsync(ct);
+            var unknown = wanted.Where(e => !known.Contains(e)).ToList();
+            if (unknown.Count > 0) return BadRequest($"Adresse(s) en copie introuvable(s) dans Workday : {string.Join(", ", unknown)}.");
+            request.NotificationCc = wanted.Count == 0 ? null : string.Join(';', wanted);
+        }
+
         request.RequestNumber = await _requestNumbers.GenerateAsync(requestType, ct);
         request.SubmittedAt = now;
 

@@ -172,6 +172,8 @@ export interface D365WizardDetailDto {
  * single call, which creates and submits the request atomically. */
 export type SubmitRequestDto = Omit<RequestDto, 'requestId' | 'requestNumber' | 'status' | 'demandePar' | 'createdAt'> & {
   d365Detail?: D365WizardDetailDto | null;
+  /** Onboarding/Réactivation: Workday addresses copied on the confirmation e-mail (the server validates them). */
+  ccEmails?: string[];
 };
 
 export interface D365SecurityRoleMappingDto {

@@ -22,6 +22,8 @@ import tremblantLogo from '../assets/logo-tremblant.png';
 import { ReportIssueButton } from '../issues/IssueReporter';
 import { pressable } from '../utils/a11y';
 import { PosteRetourPicker } from '../components/PosteRetourPicker';
+import { CcPicker } from '../components/CcPicker';
+import type { CcPerson } from '../types';
 
 function initials(prenom: string, nom: string) {
   return `${prenom[0] ?? ''}${nom[0] ?? ''}`.toUpperCase();
@@ -440,6 +442,8 @@ export function BatchOnboardingPage() {
   const [defaultProfile, setDefaultProfile] = useState<Profile>(emptyProfile());
   const [rows, setRows] = useState<BatchRow[]>(() => [makeRow()]);
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
+  /** « Mettre en copie »: the same people are copied on the confirmation e-mail of every request in the batch. */
+  const [ccEmails, setCcEmails] = useState<CcPerson[]>([]);
   const [results, setResults] = useState<Record<string, RowResult>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -519,6 +523,7 @@ export function BatchOnboardingPage() {
     const systemesAcces = row.d365 ? [...p.systemesAcces, ACCES_D365] : p.systemesAcces;
     return {
       requestType: typeDemande === 'Réactivation' ? 'Reactivation' : 'Onboarding',
+      ccEmails: ccEmails.map((c) => c.email),
       employees: [
         {
           workdayEmployeeId: e.employeeId,
@@ -845,6 +850,10 @@ export function BatchOnboardingPage() {
           <button type="button" className="btn btn-secondary" onClick={addRow} style={{ marginTop: 12 }}>
             + Ajouter une personne
           </button>
+
+          <div style={{ marginTop: 16 }}>
+            <CcPicker value={ccEmails} onChange={setCcEmails} />
+          </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 20 }}>
             <button type="button" className="btn btn-secondary" disabled={isSubmitting} onClick={cancelBatch}>

@@ -114,6 +114,12 @@ export interface OffboardingInfo {
   motifNonAdmissibilite: string;
 }
 
+/** Someone copied on the end-of-request confirmation e-mail (embauche / réactivation). */
+export interface CcPerson {
+  email: string;
+  nom: string;
+}
+
 export interface OnboardingRequest {
   /** No partial-save state — everything is local/optimistic until the single submitRequest() call
    * at the very end (see WizardContext). requestId/demandeNumero are only ever populated from that
@@ -130,6 +136,8 @@ export interface OnboardingRequest {
   d365: D365DetailInfo;
   comments: CommentsInfo;
   offboarding: OffboardingInfo;
+  /** « Mettre en copie » (last step of an embauche / réactivation). */
+  ccEmails: CcPerson[];
 }
 
 export function createEmptyRequest(demandePar: string): OnboardingRequest {
@@ -184,6 +192,7 @@ export function createEmptyRequest(demandePar: string): OnboardingRequest {
       commentairesPuceAcces: '',
       commentairesRedingote: '',
     },
+    ccEmails: [],
     offboarding: {
       employees: [],
       derniereJournee: '',

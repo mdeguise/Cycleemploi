@@ -24,14 +24,17 @@ public class SendGridEmailNotificationService : IEmailNotificationService
     public Task SendAsync(string subject, string plainTextBody, string htmlBody, IReadOnlyList<string> toAddresses, CancellationToken ct) =>
         SendCoreAsync(subject, plainTextBody, htmlBody, toAddresses, null, ct);
 
+    public Task SendAsync(string subject, string plainTextBody, string htmlBody, IReadOnlyList<string> toAddresses, IReadOnlyList<string> ccAddresses, CancellationToken ct) =>
+        SendCoreAsync(subject, plainTextBody, htmlBody, toAddresses, null, ct, ccAddresses);
+
     public Task SendAsync(string subject, string body, IReadOnlyList<string> toAddresses, IReadOnlyList<AttachmentFile> attachments, CancellationToken ct) =>
         SendCoreAsync(subject, body, htmlBody: null, toAddresses, attachments, ct);
 
-    private async Task SendCoreAsync(string subject, string plainTextBody, string? htmlBody, IReadOnlyList<string> toAddresses, IReadOnlyList<AttachmentFile>? attachments, CancellationToken ct)
+    private async Task SendCoreAsync(string subject, string plainTextBody, string? htmlBody, IReadOnlyList<string> toAddresses, IReadOnlyList<AttachmentFile>? attachments, CancellationToken ct, IReadOnlyList<string>? ccAddresses = null)
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
         {
-            _logger.LogWarning("SendGrid API key not configured — skipping email to {ToAddresses}. Subject: {Subject}\n{Body}", string.Join(", ", toAddresses), subject, plainTextBody);
+            _logger.LogWarning("SendGrid API key not configured — skipping email to {ToAddresses} (cc {CcAddresses}). Subject: {Subject}\n{Body}", string.Join(", ", toAddresses), string.Join(", ", ccAddresses ?? []), subject, plainTextBody);
             return;
         }
         if (toAddresses.Count == 0)
@@ -47,6 +50,10 @@ public class SendGridEmailNotificationService : IEmailNotificationService
             subject,
             plainTextBody,
             htmlContent: htmlBody);
+
+        // Cc must not repeat a To address: SendGrid rejects a message that lists the same address twice.
+        foreach (var cc in (ccAddresses ?? []).Where(c => !string.IsNullOrWhiteSpace(c) && !toAddresses.Contains(c, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase))
+            message.AddCc(new EmailAddress(cc));
 
         if (attachments is { Count: > 0 })
         {

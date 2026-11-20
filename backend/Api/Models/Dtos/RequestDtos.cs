@@ -93,6 +93,9 @@ public class SubmitRequestDto
 {
     public string RequestType { get; set; } = null!; // "Onboarding" | "Reactivation" | "Offboarding"
     public List<RequestEmployeeDto> Employees { get; set; } = [];
+
+    /// <summary>Onboarding/Réactivation only: e-mail addresses (Workday) to copy on the confirmation e-mail.</summary>
+    public List<string> CcEmails { get; set; } = [];
     public DateOnly? DateEntreePrevue { get; set; }
     public string? RegleDePaye { get; set; }
     public string? RegleDePayeCommentaire { get; set; }

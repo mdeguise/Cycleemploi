@@ -15,6 +15,9 @@ public interface IEmailNotificationService
     /// plainTextBody. Used for the requester confirmation email.</summary>
     Task SendAsync(string subject, string plainTextBody, string htmlBody, IReadOnlyList<string> toAddresses, CancellationToken ct);
 
+    /// <summary>HTML confirmation with people in CC (visible to the recipients, like a normal Cc line).</summary>
+    Task SendAsync(string subject, string plainTextBody, string htmlBody, IReadOnlyList<string> toAddresses, IReadOnlyList<string> ccAddresses, CancellationToken ct);
+
     /// <summary>Same as the plain-text overload, with file attachments — used for the "Documents
     /// justificatifs" follow-up email once an offboarding requester uploads files after submitting
     /// (see RequestsController's attachment upload endpoint).</summary>
