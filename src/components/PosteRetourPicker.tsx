@@ -123,7 +123,7 @@ export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, depar
         </select>
         <div className="field-hint">
           {regulieres.length > 0
-            ? "Les postes déjà occupés par l'employé (Workday et ancien système), comme dans WebShowMe."
+            ? "Les postes déjà occupés par l'employé (Workday et ancien système)."
             : !isLoading && "Aucun autre poste dans l'historique de l'employé : choisissez « Autre »."}
         </div>
       </Field>
