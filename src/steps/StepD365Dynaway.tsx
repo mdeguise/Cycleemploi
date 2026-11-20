@@ -28,7 +28,7 @@ export const ACCESS_TYPE_LABELS: Record<string, string> = {
  * D365AccessApprovalsController.ElevatedApprovalLimitEmails) gets the full one, same catalog the
  * standalone D365AccessRequest app uses. UI-only convenience: the backend re-checks the submitted
  * value against the same two catalogs. */
-export const STANDARD_APPROVAL_LIMITS = [500, 2000, 5000];
+export const STANDARD_APPROVAL_LIMITS = [0, 500, 2000, 5000];
 export const ELEVATED_APPROVAL_LIMITS = [0, 2000, 5000, 25000, 50000, 100000, 500000, 1000000, 1500000];
 export const ELEVATED_APPROVAL_LIMIT_EMAILS = ['mbessette@tremblant.ca'];
 

@@ -36,4 +36,8 @@ public class RequestEmployee
 
     /// <summary>When the TDX ticket was told that RH closed their ticket (the verification is done); null until then.</summary>
     public DateTime? RhVerificationNotifiedAt { get; set; }
+
+    /// <summary>The manager's comment when the "poste de retour" is outside the employee's history (« Autre »): why the
+    /// position is not one they held. Kept only when PositionOutsideHistory is true; shown to RH and IT in the banner.</summary>
+    public string? PositionAutreCommentaire { get; set; }
 }

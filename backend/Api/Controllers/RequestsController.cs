@@ -119,6 +119,11 @@ public class RequestsController : ControllerBase
                     var history = await _positionHistory.GetAsync(emp.WorkdayEmployeeId, ct);
                     emp.PositionOutsideHistory = !history.Any(h => string.Equals(h.Poste, chosen, StringComparison.OrdinalIgnoreCase));
                 }
+                // The manager's comment about an « Autre » position only means something when it really is one.
+                var comment = dto.Employees.FirstOrDefault(d => d.WorkdayEmployeeId == emp.WorkdayEmployeeId)?.PositionAutreCommentaire?.Trim();
+                emp.PositionAutreCommentaire = emp.PositionOutsideHistory && !string.IsNullOrEmpty(comment)
+                    ? (comment.Length > 2000 ? comment[..2000] : comment)
+                    : null;
             }
         }
 

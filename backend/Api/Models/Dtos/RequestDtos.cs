@@ -12,6 +12,10 @@ public class RequestEmployeeDto
 
     /// <summary>Output only (set by the server): the "poste de retour" is not among the employee's regular positions.</summary>
     public bool PositionOutsideHistory { get; set; }
+
+    /// <summary>Input and output: the manager's comment for RH when the poste de retour is « Autre » (the server keeps it
+    /// only when the position really is outside the employee's history).</summary>
+    public string? PositionAutreCommentaire { get; set; }
 }
 
 /// <summary>Full request shape returned by GET/POST — mirrors src/types.ts's OnboardingRequest

@@ -102,6 +102,8 @@ export interface RequestEmployeeDto {
   codeEmploiSnapshot?: string | null;
   typeEmploiSnapshot?: string | null;
   gestionnaireSnapshot?: string | null;
+  /** Réactivation, poste de retour « Autre » only: the manager's comment for RH (kept by the server only then). */
+  positionAutreCommentaire?: string | null;
 }
 
 export interface AttachmentDto {

@@ -37,6 +37,7 @@ export function Step2Position() {
     codeEmploi: emp.codeEmploiWorkday ?? emp.codeEmploi,
     departement: emp.departementWorkday ?? emp.departement,
     posteHorsHistorique: false,
+    commentairePosteAutre: '',
   });
 
   const repondre = (valeur: 'Oui' | 'Non') => {
@@ -112,7 +113,7 @@ export function Step2Position() {
             >
               <SectionTitle icon={<BriefcaseIcon style={{ width: 16, height: 16 }} />}>Poste de retour</SectionTitle>
               <Field
-                label={<strong style={{ fontSize: 15 }}>Est-ce que l'employé change du poste mentionné ci-haut?</strong>}
+                label={<strong style={{ fontSize: 15 }}>Est-ce que l'employé change de poste par rapport à celui mentionné ci-haut?</strong>}
                 required
               >
                 <div className="type-demande-grid">
@@ -140,6 +141,8 @@ export function Step2Position() {
                   departementWorkday={actuel.departement}
                   poste={selected.poste}
                   onChange={choisirPoste}
+                  commentaire={selected.commentairePosteAutre ?? ''}
+                  onCommentaire={(texte) => selected && update({ employee: { ...selected, commentairePosteAutre: texte } })}
                 />
               )}
             </div>

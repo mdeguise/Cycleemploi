@@ -1584,3 +1584,22 @@ input[type="text"] {
     padding: calc(12px + var(--fill) * 0.3) 14px;
   }
 }
+
+/* Batch page: the magnifier sits beside the search field instead of on top of the text (signalement #7). */
+.employee-search--aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.employee-search--aside .employee-search__icon {
+  position: static;
+  transform: none;
+  flex: 0 0 auto;
+}
+
+.employee-search--aside input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 12px;
+}

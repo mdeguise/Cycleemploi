@@ -23,6 +23,8 @@ export interface EmployeeSnapshot {
   departementWorkday?: string;
   /** UI only: the chosen poste de retour is « Autre » (not among the employee's regular positions) — RH must approve. */
   posteHorsHistorique?: boolean;
+  /** UI + sent to the server: the manager's comment when the poste de retour is « Autre ». */
+  commentairePosteAutre?: string;
 }
 
 export interface EmployeeSelectionInfo {
@@ -166,7 +168,7 @@ export function createEmptyRequest(demandePar: string): OnboardingRequest {
     d365: {
       accessType: '',
       jobTitleEnglish: '',
-      approvalLimit: '0',
+      approvalLimit: '500', // StepD365Dynaway resets it to the first choice when the person's catalog has no 500
       levyEmployee: false,
       apAccessDetails: '',
       additionalLegalEntities: '',

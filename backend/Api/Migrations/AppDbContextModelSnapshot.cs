@@ -850,6 +850,9 @@ namespace TremblantLifecycle.Api.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("PositionAutreCommentaire")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("PositionLastFollowed")
                         .HasColumnType("nvarchar(max)");
 

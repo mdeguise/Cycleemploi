@@ -71,6 +71,7 @@ function toSubmitDto(request: OnboardingRequest): SubmitRequestDto {
               codeEmploiSnapshot: request.employee.employee.codeEmploi,
               typeEmploiSnapshot: request.employee.employee.typeEmploi,
               gestionnaireSnapshot: request.employee.employee.gestionnaire,
+              positionAutreCommentaire: request.employee.employee.commentairePosteAutre?.trim() || null,
             },
           ]
         : [],

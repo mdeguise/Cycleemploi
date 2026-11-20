@@ -27,6 +27,7 @@ public static class RequestMapper
             NameSnapshot = e.NameSnapshot,
             PositionSnapshot = e.PositionSnapshot,
             PositionOutsideHistory = e.PositionOutsideHistory,
+            PositionAutreCommentaire = e.PositionAutreCommentaire,
             DepartementSnapshot = e.DepartementSnapshot,
             CodeEmploiSnapshot = e.CodeEmploiSnapshot,
             TypeEmploiSnapshot = e.TypeEmploiSnapshot,

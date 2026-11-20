@@ -23,6 +23,9 @@ interface Props {
   poste: string;
   /** null = nothing (usable) chosen: the position goes back to Workday's. */
   onChange: (choix: PosteRetourChoix | null) => void;
+  /** The manager's comment about an « Autre » position (why it is not in the employee's history); shown to RH. */
+  commentaire: string;
+  onCommentaire: (texte: string) => void;
 }
 
 const AUTRE = '__autre__';
@@ -38,7 +41,7 @@ const formatPeriode = (h: PositionHistoryDto) => {
  * (Workday + the former system, the same list WebShowMe shows). « Autre » opens a second field for any other position:
  * that one is not among the employee's regular positions, so RH must approve the request before any account is created
  * (the server writes that on the RH - Général and TDX tickets). */
-export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, departementWorkday, poste, onChange }: Props) {
+export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, departementWorkday, poste, onChange, commentaire, onCommentaire }: Props) {
   const api = useApi();
   const listId = useId();
 
@@ -70,6 +73,7 @@ export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, depar
   const choisir = (v: string) => {
     touched.current = true;
     setValeur(v);
+    if (v !== AUTRE) onCommentaire(''); // the comment only goes with « Autre »
     if (v === '') {
       onChange(null);
     } else if (v === AUTRE) {
@@ -110,7 +114,7 @@ export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, depar
 
   return (
     <>
-      <Field label="À quel poste l'employé va-t-il revenir?" required valid={choixHisto || autreValide}>
+      <Field label="À quel poste l'employé va-t-il revenir? (liste des postes déjà occupés à Tremblant)" required valid={choixHisto || autreValide}>
         <select value={valeur} onChange={(ev) => choisir(ev.target.value)} disabled={isLoading}>
           <option value="">{isLoading ? 'Chargement de l\'historique…' : 'Sélectionner…'}</option>
           {regulieres.map((h) => (
@@ -156,6 +160,15 @@ export function PosteRetourPicker({ employeeId, posteWorkday, codeWorkday, depar
                 ? 'Indiquez un poste différent de celui de Workday.'
                 : 'Les équipes TI et RH confirmeront le poste dans Workday.'}
             </div>
+          </Field>
+          <Field label="Commentaire sur ce poste (facultatif)">
+            <textarea
+              value={commentaire}
+              onChange={(ev) => onCommentaire(ev.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="Expliquez pourquoi ce poste ne figure pas dans la liste des postes déjà occupés. Ce commentaire sera transmis aux RH."
+            />
           </Field>
         </>
       )}

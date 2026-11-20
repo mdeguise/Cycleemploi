@@ -133,7 +133,7 @@ export function Step1Employee() {
               {request.typeDemande === 'Réactivation' && <span className="type-demande-option__radio-dot" />}
             </span>
             <span>
-              <div className="type-demande-option__title">Réactivation</div>
+              <div className="type-demande-option__title">Réactivation / Changement de poste</div>
               <div className="type-demande-option__desc">
                 Cette personne revient après une mise à pied ou une absence prolongée
               </div>

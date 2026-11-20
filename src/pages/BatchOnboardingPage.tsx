@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useApi } from '../api/ApiContext';
 import { useEmployeeSearch } from '../hooks/useEmployeeSearch';
@@ -83,6 +83,8 @@ interface BatchRow {
   posteRetour: string | null;
   posteRetourCode: string;
   posteRetourDept: string;
+  /** Comment for RH when the position is « Autre ». */
+  posteRetourCommentaire: string;
   /** null = this row follows the shared default profile below; non-null = it has its own. */
   customProfile: Profile | null;
   /** null = no D365 access needed for this person — always per-row, never shared. */
@@ -100,6 +102,7 @@ const makeRow = (): BatchRow => ({
   posteRetour: null,
   posteRetourCode: '',
   posteRetourDept: '',
+  posteRetourCommentaire: '',
   customProfile: null,
   d365: null,
 });
@@ -275,7 +278,7 @@ function EmployeeCell({
   }
 
   return (
-    <div className="employee-search" style={{ minWidth: 240 }}>
+    <div className="employee-search employee-search--aside" style={{ minWidth: 240 }}>
       <SearchIcon className="employee-search__icon" />
       <input
         type="text"
@@ -348,7 +351,7 @@ function D365RowFields({
     if (!prefill) return;
     if (!value.accessType) onChange({ accessType: prefill.accessTypeCatalog[0] ?? '' });
     if (!value.jobTitleEnglish && prefill.jobTitleEnglishSuggestion) onChange({ jobTitleEnglish: prefill.jobTitleEnglishSuggestion });
-    if (!value.approvalLimit) onChange({ approvalLimit: String(approvalLimitOptions[0]) });
+    if (!value.approvalLimit) onChange({ approvalLimit: String(approvalLimitOptions.includes(500) ? 500 : approvalLimitOptions[0]) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
@@ -429,6 +432,7 @@ function D365RowFields({
 
 export function BatchOnboardingPage() {
   const api = useApi();
+  const navigate = useNavigate();
   // Same query key AuthenticatedApp/Header already loaded, so this reads from cache rather than
   // issuing a second /api/auth/me — needed to pick the right D365 approval-limit catalog per row.
   const { data: me } = useQuery({ queryKey: ['me'], queryFn: () => api.auth.me() });
@@ -501,6 +505,13 @@ export function BatchOnboardingPage() {
 
   const allValid = rows.length > 0 && rows.every(isRowValid) && !hasDuplicateEmployees;
 
+  /** Back to the standard form; asks first when people were already entered and nothing was submitted yet. */
+  const cancelBatch = () => {
+    const hasWork = rows.some((r) => r.employee) && !Object.keys(results).length;
+    if (hasWork && !window.confirm('Voulez-vous vraiment annuler ce lot? Les données non enregistrées seront perdues.')) return;
+    navigate('/');
+  };
+
   const buildDto = (row: BatchRow): SubmitRequestDto => {
     const p = profileFor(row);
     const e = row.employee!;
@@ -516,6 +527,7 @@ export function BatchOnboardingPage() {
           // A title typed by hand has no known job code (the old one belongs to the old position); RH confirms it.
           departementSnapshot: demande ? (row.posteRetourDept || e.departement || null) : (e.departement ?? null),
           codeEmploiSnapshot: demande ? row.posteRetourCode : (e.codeEmploi ?? null),
+          positionAutreCommentaire: demande ? (row.posteRetourCommentaire.trim() || null) : null,
           typeEmploiSnapshot: e.typeEmploi ?? null,
           gestionnaireSnapshot: e.gestionnaire ?? null,
         },
@@ -644,7 +656,7 @@ export function BatchOnboardingPage() {
                 {typeDemande === 'Réactivation' && <span className="type-demande-option__radio-dot" />}
               </span>
               <span>
-                <div className="type-demande-option__title">Réactivation</div>
+                <div className="type-demande-option__title">Réactivation / Changement de poste</div>
               </span>
             </button>
           </div>
@@ -678,8 +690,8 @@ export function BatchOnboardingPage() {
                       <EmployeeCell
                         employee={row.employee}
                         includeTerminated={includeTerminated}
-                        onSelect={(e) => updateRow(row.id, { employee: e, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
-                        onClear={() => updateRow(row.id, { employee: null, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
+                        onSelect={(e) => updateRow(row.id, { employee: e, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '', posteRetourCommentaire: '' })}
+                        onClear={() => updateRow(row.id, { employee: null, changePoste: '', posteRetour: null, posteRetourCode: '', posteRetourDept: '', posteRetourCommentaire: '' })}
                       />
                     </div>
                     <div style={{ flex: '0 0 150px' }}>
@@ -745,13 +757,13 @@ export function BatchOnboardingPage() {
                     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                       <div style={{ flex: '1 1 300px' }}>
                         <Field
-                          label={<strong>Est-ce que l'employé change du poste actuel (Workday : {row.employee.poste ?? '—'})?</strong>}
+                          label={<strong>Est-ce que l'employé change de poste par rapport à son poste actuel (Workday : {row.employee.poste ?? '—'})?</strong>}
                           required
                           valid={row.changePoste !== ''}
                         >
                           <select
                             value={row.changePoste}
-                            onChange={(ev) => updateRow(row.id, { changePoste: ev.target.value as '' | 'Oui' | 'Non', posteRetour: null, posteRetourCode: '', posteRetourDept: '' })}
+                            onChange={(ev) => updateRow(row.id, { changePoste: ev.target.value as '' | 'Oui' | 'Non', posteRetour: null, posteRetourCode: '', posteRetourDept: '', posteRetourCommentaire: '' })}
                           >
                             <option value="">Sélectionner</option>
                             <option value="Oui">Oui</option>
@@ -767,6 +779,8 @@ export function BatchOnboardingPage() {
                             codeWorkday={row.employee.codeEmploi}
                             departementWorkday={row.employee.departement}
                             poste={row.posteRetour ?? row.employee.poste ?? ''}
+                            commentaire={row.posteRetourCommentaire}
+                            onCommentaire={(texte) => updateRow(row.id, { posteRetourCommentaire: texte })}
                             onChange={(c) =>
                               updateRow(row.id, {
                                 posteRetour: c?.poste ?? null,
@@ -832,7 +846,10 @@ export function BatchOnboardingPage() {
             + Ajouter une personne
           </button>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 20 }}>
+            <button type="button" className="btn btn-secondary" disabled={isSubmitting} onClick={cancelBatch}>
+              Annuler
+            </button>
             <button type="button" className="btn btn-primary" disabled={!allValid || isSubmitting} onClick={submitBatch}>
               {isSubmitting ? 'Soumission en cours…' : `Soumettre le lot (${rows.length})`}
             </button>

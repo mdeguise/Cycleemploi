@@ -17,7 +17,8 @@ public static class RhApprovalNotice
 
         var who = string.Join("<br>", outside.Select(e =>
             $"• <b>{Esc(e.NameSnapshot)}</b> ({Esc(e.WorkdayEmployeeId)}) : poste de retour demandé « <b>{Esc(e.PositionSnapshot ?? "")}</b> »" +
-            $"{(string.IsNullOrWhiteSpace(e.PositionWorkdayAtSubmit) ? "" : $", Workday affiche « {Esc(e.PositionWorkdayAtSubmit)} »")}"));
+            $"{(string.IsNullOrWhiteSpace(e.PositionWorkdayAtSubmit) ? "" : $", Workday affiche « {Esc(e.PositionWorkdayAtSubmit)} »")}" +
+            $"{(string.IsNullOrWhiteSpace(e.PositionAutreCommentaire) ? "" : "<br>&nbsp;&nbsp;<i>Commentaire du gestionnaire :</i> " + Esc(e.PositionAutreCommentaire).Replace("\r\n", "<br>").Replace("\n", "<br>"))}"));
 
         var action = forIt
             ? "Les TI ne doivent <b>pas créer de compte</b> tant que les RH n'ont pas approuvé la demande. Une note sera ajoutée à ce billet lorsque les RH auront fermé leur billet Freshdesk (RH - Général) ; vérifiez alors dans WebShowMe que le bon poste est affiché."
