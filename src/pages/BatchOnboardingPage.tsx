@@ -614,7 +614,7 @@ export function BatchOnboardingPage() {
       <header className="app-header">
         <div className="app-header__brand">
           <img src={tremblantLogo} alt="Tremblant" className="app-header__logo" />
-          <h1 className="app-header__title">Embauche / Réactivation en lot (maquette)</h1>
+          <h1 className="app-header__title">Embauche / Réactivation en lot</h1>
         </div>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
           <ReportIssueButton />
@@ -633,7 +633,7 @@ export function BatchOnboardingPage() {
             <div>
               <div className="step-panel__title">Embauche / Réactivation en lot</div>
               <div className="step-panel__subtitle">
-                Maquette — soumet une demande distincte par personne, chacune suivant le processus habituel
+                Soumet une demande distincte par personne, chacune suivant le processus habituel
                 (Freshdesk, TDX, D365). L'accès D365, s'il est requis, se configure individuellement par personne.
               </div>
             </div>
