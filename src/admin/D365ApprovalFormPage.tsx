@@ -36,7 +36,7 @@ export function D365ApprovalFormPage({ me }: { me: MeDto }) {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] = useState<{ succeeded: boolean; ticketNumber?: string | null } | null>(null);
+  const [submitResult, setSubmitResult] = useState<{ succeeded: boolean; ticketNumber?: string | null; notice?: string | null } | null>(null);
 
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -221,8 +221,10 @@ export function D365ApprovalFormPage({ me }: { me: MeDto }) {
       )}
       {submitResult?.succeeded && (
         <div className="big-notice">
-          Billet TDX créé{submitResult.ticketNumber ? ` — numéro ${submitResult.ticketNumber}` : ''}. Cette approbation est
-          maintenant complétée.
+          {submitResult.ticketNumber
+            ? `Billet TDX créé — numéro ${submitResult.ticketNumber}. Cette approbation est maintenant complétée.`
+            : "Étape 1 approuvée. La demande attend la confirmation finale (étape 2) : aucun billet TDX n'est encore créé."}
+          {submitResult.notice && <p role="status"><strong>{submitResult.notice}</strong></p>}
         </div>
       )}
       {!isEditableStage && !isConfirmStage && (data.status === 'Pending' || data.status === 'Stage1Approved') && (

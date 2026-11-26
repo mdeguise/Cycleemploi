@@ -22,6 +22,7 @@ public class PositionWatcher(
     WorkdayContext workday,
     ITdxService tdx,
     IFreshdeskService freshdesk,
+    ITremblantEmailResolver emails,
     ILogger<PositionWatcher> logger) : IPositionWatcher
 {
     /// <summary>How long after submission a reactivation is still followed.</summary>
@@ -113,9 +114,89 @@ public class PositionWatcher(
         changed += rh.Notified;
         errors += rh.Errors;
 
+        var accounts = await ReleaseAwaitingAccountsAsync(dryRun, details, ct);
+        changed += accounts.Released;
+        errors += accounts.Errors;
+
         if (changed > 0 || errors > 0)
             logger.LogInformation("Position follow-up: {Checked} checked, {Changed} changed, {Errors} errors", candidates.Count + rh.Checked, changed, errors);
         return new PositionWatchResult(candidates.Count + rh.Checked, changed, errors, details);
+    }
+
+    /// <summary>D365 tickets created ON HOLD because the employee had no active AD account: as soon as it exists, write the
+    /// address into the ticket and send it to FinApp. If the start date arrives first, remind Tremblant IT once. A ticket
+    /// someone closed or cancelled in TDX is no longer followed.</summary>
+    private async Task<(int Released, int Errors)> ReleaseAwaitingAccountsAsync(bool dryRun, List<string> details, CancellationToken ct)
+    {
+        var waiting = await db.D365AccessApprovals
+            .Include(a => a.Request).ThenInclude(r => r.Employees)
+            .Include(a => a.Request).ThenInclude(r => r.OnboardingDetail)
+            .Where(a => a.AwaitingAccountSince != null && a.AccountReleasedAt == null)
+            .ToListAsync(ct);
+
+        int released = 0, errors = 0;
+        foreach (var approval in waiting)
+        {
+            var request = approval.Request;
+            try
+            {
+                var employee = request.Employees.FirstOrDefault(e => e.RequestEmployeeId == approval.RequestEmployeeId)
+                    ?? request.Employees.FirstOrDefault();
+                var ticket = await db.RequestTickets.AsNoTracking().FirstOrDefaultAsync(t =>
+                    t.RequestId == approval.RequestId && t.Kind == TicketKind.D365Access && t.Outcome == TicketOutcome.Created, ct);
+                if (employee is null || ticket is null || !int.TryParse(ticket.TicketNumber, out var ticketId)) continue;
+
+                var live = await tdx.GetTicketStatusAsync(ticketId, ct);
+                if (live.State == LiveTicketState.Unknown) continue; // TDX unreachable: next hour
+                if (live.State == LiveTicketState.Closed)
+                {
+                    if (!dryRun) { approval.AccountReleasedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); }
+                    details.Add($"{(dryRun ? "(simulation) " : "")}{request.RequestNumber}: billet D365 {ticketId} déjà fermé ({live.Label}) — suivi arrêté");
+                    continue;
+                }
+
+                var email = await emails.ResolveActiveAccountAsync(employee.WorkdayEmployeeId, ct);
+                if (email is not null)
+                {
+                    if (dryRun)
+                    {
+                        released++;
+                        details.Add($"(simulation) {request.RequestNumber}: compte AD actif → billet D365 {ticketId} vers FinApp avec {email}");
+                        continue;
+                    }
+                    await tdx.ReleaseD365TicketAsync(ticketId, email, notifyGroup: true, ct);
+                    approval.AccountReleasedAt = DateTime.UtcNow;
+                    await db.SaveChangesAsync(ct);
+                    released++;
+                    details.Add($"{request.RequestNumber}: billet D365 {ticketId} envoyé à FinApp avec {email}");
+                    try
+                    {
+                        await tdx.AddFeedEntryAsync(ticketId,
+                            $"The AD account now exists: {email}. This ticket is sent to FinApp for D365 access.\n" +
+                            $"Le compte AD est créé ({employee.NameSnapshot}) : billet transmis à FinApp.", ct);
+                    }
+                    catch (Exception ex) { logger.LogWarning(ex, "Released D365 ticket {Ticket} but could not comment it", ticketId); }
+                    continue;
+                }
+
+                var start = request.OnboardingDetail?.DateEntreePrevue;
+                if (start is { } day && day <= DateOnly.FromDateTime(DateTime.Today).AddDays(1) && approval.AccountReminderSentAt is null)
+                {
+                    if (dryRun) { details.Add($"(simulation) {request.RequestNumber}: rappel aux TI sur le billet {ticketId} (arrivée {day:yyyy-MM-dd})"); continue; }
+                    await tdx.AddFeedEntryAsync(ticketId,
+                        $"RAPPEL aux TI Tremblant : l'arrivée de {employee.NameSnapshot} est prévue le {day:yyyy-MM-dd} et le compte AD / courriel @tremblant.ca n'existe pas encore. Le billet reste en attente.", ct);
+                    approval.AccountReminderSentAt = DateTime.UtcNow;
+                    await db.SaveChangesAsync(ct);
+                    details.Add($"{request.RequestNumber}: rappel ajouté au billet D365 {ticketId}");
+                }
+            }
+            catch (Exception ex)
+            {
+                errors++;
+                logger.LogError(ex, "Release of the waiting D365 ticket failed for request {RequestNumber}", request.RequestNumber);
+            }
+        }
+        return (released, errors);
     }
 
     /// <summary>A Réactivation whose "poste de retour" is outside the employee's regular positions waits for RH approval

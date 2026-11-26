@@ -149,6 +149,12 @@ namespace TremblantLifecycle.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTime?>("AccountReleasedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("AccountReminderSentAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("AdditionalLegalEntities")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -162,6 +168,9 @@ namespace TremblantLifecycle.Api.Migrations
 
                     b.Property<decimal?>("ApprovalLimit")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("AwaitingAccountSince")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("CancelReason")
                         .HasMaxLength(500)

@@ -14,6 +14,10 @@ public interface ITdxService
     /// <returns>The created TDX ticket's numeric ID.</returns>
     Task<int> CreateD365AccessTicketAsync(D365AccessTicketInput input, CancellationToken ct);
 
+    /// <summary>Releases a D365 ticket that was waiting for the AD account: writes the address into the description,
+    /// sends the ticket to the D365 group (FinApp) and sets it back to New. Throws on failure.</summary>
+    Task ReleaseD365TicketAsync(int ticketId, string employeeEmail, bool notifyGroup, CancellationToken ct);
+
     /// <returns>The TDX person UID for the given email, or null if the lookup fails for any reason
     /// (no match, TDX unreachable, auth failure). Used to personalize the "Besoin d'aide?" link —
     /// a non-critical UI convenience, so a failed lookup should silently degrade rather than block
@@ -63,7 +67,14 @@ public record D365AccessTicketInput(
     string? AdditionalLegalEntities,
     string? DefaultShippingAddress = null,
     string? Comments = null,
-    string AccessType = "New Access"
-);
+    string AccessType = "New Access",
+    // True: no active AD account yet — the ticket is created ON HOLD for Tremblant IT instead of going to FinApp, and
+    // EmployeeEmail is PendingEmailText.
+    bool AwaitingAccount = false
+)
+{
+    /// <summary>Written in the "User's Email Address" cell while the account does not exist; replaced on release.</summary>
+    public const string PendingEmailText = "PENDING - AD account not created yet (Tremblant IT)";
+}
 
 public class TdxTicketException(string message) : Exception(message);

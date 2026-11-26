@@ -35,6 +35,11 @@ public class TdxOptions
     public string ResponsibleGroupName { get; set; } = "";
     public int D365AccessFormId { get; set; }
     public int D365AccessResponsibleGroupId { get; set; }
+
+    /// <summary>OneIT ticket statuses (checked against /api/278/tickets/statuses on 2026-11-26): "On Hold" and "New".
+    /// Used by a D365 ticket that waits for the employee's AD account, then gets released to FinApp.</summary>
+    public int OnHoldStatusId { get; set; } = 2544;
+    public int NewStatusId { get; set; } = 2538;
     public string D365AccessResponsibleGroupName { get; set; } = "";
     public string HelpFormBaseUrl { get; set; } = "https://us1.teamdynamix.com/tdapp/form/Incident";
     public int HelpFormResortId { get; set; }

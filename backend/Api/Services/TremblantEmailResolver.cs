@@ -7,6 +7,10 @@ public interface ITremblantEmailResolver
 {
     /// <summary>The employee's @tremblant.ca address, or null when they have none yet.</summary>
     Task<string?> ResolveAsync(string workdayEmployeeId, CancellationToken ct);
+
+    /// <summary>The @tremblant.ca address of an ENABLED account in enterprise.ad, or null when there is none yet (or the
+    /// directory cannot be queried). This is what a D365 ticket needs before it can go to FinApp.</summary>
+    Task<string?> ResolveActiveAccountAsync(string workdayEmployeeId, CancellationToken ct);
 }
 
 /// <summary>The only address allowed on a D365 request (D365 refuses external addresses — TDX 3166466 went out with a
@@ -16,11 +20,6 @@ public interface ITremblantEmailResolver
 public class TremblantEmailResolver(WorkdayContext workday, IAdDirectoryService ad) : ITremblantEmailResolver
 {
     public const string Domain = "@tremblant.ca";
-
-    public const string MissingMessage =
-        "Cet employé n'a pas encore d'adresse courriel @tremblant.ca (ni dans Workday, ni sur un compte AD actif). " +
-        "D365 n'accepte pas d'adresse externe : le billet n'est pas envoyé à TDX. " +
-        "Faites créer le compte et le courriel de l'employé, puis confirmez à nouveau.";
 
     public static bool IsTremblant(string? email) =>
         !string.IsNullOrWhiteSpace(email) && email.Trim().EndsWith(Domain, StringComparison.OrdinalIgnoreCase);
@@ -33,7 +32,17 @@ public class TremblantEmailResolver(WorkdayContext workday, IAdDirectoryService 
             .FirstOrDefaultAsync(ct);
         if (IsTremblant(workEmail)) return workEmail!.Trim();
 
-        var account = ad.FindSearchDomainAccount(workdayEmployeeId, null).Account;
+        return await ResolveActiveAccountAsync(workdayEmployeeId, ct);
+    }
+
+    public async Task<string?> ResolveActiveAccountAsync(string workdayEmployeeId, CancellationToken ct)
+    {
+        var workEmail = await workday.WorkdayDemographics.AsNoTracking()
+            .Where(w => w.EmployeeId == workdayEmployeeId && w.PrimaryJob == true)
+            .Select(w => w.WorkEmail)
+            .FirstOrDefaultAsync(ct);
+        // By employeeID, then by the work address for accounts that do not carry the employee number yet.
+        var account = ad.FindSearchDomainAccount(workdayEmployeeId, IsTremblant(workEmail) ? workEmail : null).Account;
         return account is { Enabled: true } && IsTremblant(account.Email) ? account.Email!.Trim() : null;
     }
 }

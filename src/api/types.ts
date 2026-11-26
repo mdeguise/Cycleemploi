@@ -338,6 +338,8 @@ export interface CompleteD365AccessApprovalResultDto {
   succeeded: boolean;
   ticketNumber?: string | null;
   error?: string | null;
+  /** Succeeded, with something to know — e.g. the ticket waits for the employee's AD account. */
+  notice?: string | null;
 }
 
 /** null means "leave Stage1's value as-is" — see ConfirmStage2Dto's server-side doc comment. */

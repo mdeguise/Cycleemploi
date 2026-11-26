@@ -10,7 +10,7 @@ using TremblantLifecycle.Api.Models.Entities;
 namespace TremblantLifecycle.Api.Services;
 
 /// <summary>The outcome of retrying one ticket.</summary>
-public record TicketRetryResult(bool Succeeded, string? TicketNumber, string? Error);
+public record TicketRetryResult(bool Succeeded, string? TicketNumber, string? Error, string? Notice = null);
 
 public interface ITicketOrchestrationService
 {
@@ -1237,6 +1237,30 @@ public class TicketOrchestrationService : ITicketOrchestrationService
         }
     }
 
+    /// <summary>Tells Tremblant IT, on the waiting D365 ticket itself, what to do. Best-effort: the ticket exists.</summary>
+    private async Task TryNoteAwaitingAccountAsync(Request request, RequestEmployee employee, int ticketId, CancellationToken ct)
+    {
+        try
+        {
+            var hiringTicket = await _db.RequestTickets.AsNoTracking()
+                .Where(t => t.RequestId == request.RequestId && t.Kind == TicketKind.Tdx && t.Outcome == TicketOutcome.Created)
+                .Select(t => t.TicketNumber)
+                .FirstOrDefaultAsync(ct);
+            var start = request.OnboardingDetail?.DateEntreePrevue;
+            var note =
+                $"EN ATTENTE DU COMPTE AD — TI Tremblant : créer le compte Active Directory et le courriel @tremblant.ca de {employee.NameSnapshot} ({employee.WorkdayEmployeeId}), demande {request.RequestNumber}.\n" +
+                (start is null ? "" : $"Date d'arrivée prévue : {start:yyyy-MM-dd}.\n") +
+                (string.IsNullOrWhiteSpace(hiringTicket) ? "" : $"Billet TI de la même demande : {hiringTicket}.\n") +
+                "Dès que le compte sera actif, ce billet sera envoyé automatiquement à ENT - FinApp Triage avec l'adresse (aucune autre action requise).\n" +
+                "Waiting for the AD account: this ticket will be sent to FinApp automatically once it exists.";
+            await _tdx.AddFeedEntryAsync(ticketId, note, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not note the waiting D365 ticket {Ticket} for {Request}", ticketId, request.RequestNumber);
+        }
+    }
+
     /// <summary>Builds and sends the real TDX "D365 - Access" ticket from a COMPLETED approval's
     /// saved fields. Called both right after an approver submits the form
     /// (D365AccessApprovalsController.Complete) and by RetryAsync if that TDX call itself failed —
@@ -1269,9 +1293,10 @@ public class TicketOrchestrationService : ITicketOrchestrationService
                 throw new InvalidOperationException($"No active Workday record found for employee {employee.WorkdayEmployeeId}.");
             }
 
-            // @tremblant.ca only — never the personal address (see TremblantEmailResolver). A retry reaches this again.
-            var employeeEmail = await _tremblantEmails.ResolveAsync(employee.WorkdayEmployeeId, ct)
-                ?? throw new InvalidOperationException(TremblantEmailResolver.MissingMessage);
+            // D365 needs an ENABLED account with a @tremblant.ca address (never the personal one). Without it the ticket is
+            // still created, but ON HOLD for Tremblant IT; PositionWatcher releases it to FinApp once the account exists.
+            var activeEmail = await _tremblantEmails.ResolveActiveAccountAsync(employee.WorkdayEmployeeId, ct);
+            var awaitingAccount = activeEmail is null;
 
             var managerName = workdayInfo.Manager;
             if (!string.IsNullOrWhiteSpace(workdayInfo.ManagerId))
@@ -1290,7 +1315,7 @@ public class TicketOrchestrationService : ITicketOrchestrationService
                 RequesterName: requesterName,
                 RequesterEmail: requesterEmail,
                 EmployeeName: employee.NameSnapshot,
-                EmployeeEmail: employeeEmail,
+                EmployeeEmail: activeEmail ?? D365AccessTicketInput.PendingEmailText,
                 JobTitle: approval.JobTitleEnglish,
                 LegalEntity: approval.LegalEntity ?? "",
                 DepartmentNumber: approval.DepartmentNumber ?? "",
@@ -1303,12 +1328,20 @@ public class TicketOrchestrationService : ITicketOrchestrationService
                 AdditionalLegalEntities: approval.AdditionalLegalEntities,
                 DefaultShippingAddress: approval.DefaultShippingAddress,
                 Comments: approval.Comments,
-                AccessType: approval.AccessType ?? "New Access");
+                AccessType: approval.AccessType ?? "New Access",
+                AwaitingAccount: awaitingAccount);
 
             var ticketId = await _tdx.CreateD365AccessTicketAsync(input, ct);
             _logger.LogInformation("Created D365 Access TDX ticket {TicketId} for request {RequestNumber}, employee {EmployeeName}", ticketId, request.RequestNumber, employee.NameSnapshot);
             await _tickets.RecordSuccessAsync(request.RequestId, TicketKind.D365Access, employee.RequestEmployeeId, ticketId.ToString(), ct);
-            return new TicketRetryResult(true, ticketId.ToString(), null);
+            if (!awaitingAccount) return new TicketRetryResult(true, ticketId.ToString(), null);
+
+            approval.AwaitingAccountSince = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            await TryNoteAwaitingAccountAsync(request, employee, ticketId, ct);
+            return new TicketRetryResult(true, ticketId.ToString(), null,
+                "Aucun compte AD actif pour cet employé : le billet est créé EN ATTENTE (On Hold) chez TR - IT Operations. " +
+                "Il sera envoyé automatiquement à FinApp dès que le compte AD sera créé (vérification chaque heure).");
         }
         catch (Exception ex)
         {

@@ -197,6 +197,8 @@ public class CompleteD365AccessApprovalResultDto
     public bool Succeeded { get; set; }
     public string? TicketNumber { get; set; }
     public string? Error { get; set; }
+    /// <summary>Succeeded, with something the approver should know (e.g. the ticket waits for the AD account).</summary>
+    public string? Notice { get; set; }
 }
 
 /// <summary>Stage2 only ever confirms what Stage1 already entered — no other field is editable at

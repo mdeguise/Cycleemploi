@@ -205,21 +205,62 @@ public class TdxService : ITdxService
         }
         sb.Append("</tbody></table>");
 
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            FormID = _options.D365AccessFormId,
-            Title = $"{input.EmployeeName} - D365 Access",
-            Description = sb.ToString(),
-            IsRichHtml = true,
-            RequestorName = input.RequesterName,
-            RequestorEmail = input.RequesterEmail,
-            RequestorUid = requesterUid,
-            AccountID = _options.AccountId,
-            ResponsibleGroupID = _options.D365AccessResponsibleGroupId,
-            ResponsibleGroupName = _options.D365AccessResponsibleGroupName
+            ["FormID"] = _options.D365AccessFormId,
+            ["Title"] = $"{input.EmployeeName} - D365 Access",
+            ["Description"] = sb.ToString(),
+            ["IsRichHtml"] = true,
+            ["RequestorName"] = input.RequesterName,
+            ["RequestorEmail"] = input.RequesterEmail,
+            ["RequestorUid"] = requesterUid,
+            ["AccountID"] = _options.AccountId,
+            ["ResponsibleGroupID"] = input.AwaitingAccount ? _options.ResponsibleGroupId : _options.D365AccessResponsibleGroupId,
+            ["ResponsibleGroupName"] = input.AwaitingAccount ? _options.ResponsibleGroupName : _options.D365AccessResponsibleGroupName
         };
+        // No AD account yet: Tremblant IT holds the ticket until the account exists (see ReleaseD365TicketAsync).
+        if (input.AwaitingAccount) payload["StatusID"] = _options.OnHoldStatusId;
 
         return await PostTicketAsync(payload, token, ct);
+    }
+
+    public async Task ReleaseD365TicketAsync(int ticketId, string employeeEmail, bool notifyGroup, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(ct);
+
+        using var get = new HttpRequestMessage(HttpMethod.Get, $"{_options.BaseUrl}/api/{_options.AppId}/tickets/{ticketId}");
+        get.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var current = await _http.SendAsync(get, ct);
+        var currentBody = await current.Content.ReadAsStringAsync(ct);
+        if (!current.IsSuccessStatusCode)
+        {
+            throw new TdxTicketException($"TDX returned {(int)current.StatusCode} {current.ReasonPhrase} reading ticket {ticketId}: {currentBody}");
+        }
+        using var doc = JsonDocument.Parse(currentBody);
+        var description = doc.RootElement.GetProperty("Description").GetString() ?? "";
+
+        var operations = new List<object>
+        {
+            new { op = "replace", path = "/ResponsibleGroupID", value = (object)_options.D365AccessResponsibleGroupId },
+            new { op = "replace", path = "/StatusID", value = (object)_options.NewStatusId },
+        };
+        // If someone already edited the cell by hand the placeholder is gone: leave their text, the comment says the address.
+        if (description.Contains(D365AccessTicketInput.PendingEmailText, StringComparison.Ordinal))
+        {
+            operations.Add(new { op = "replace", path = "/Description", value = (object)description.Replace(D365AccessTicketInput.PendingEmailText, WebUtility.HtmlEncode(employeeEmail)) });
+        }
+
+        using var patch = new HttpRequestMessage(HttpMethod.Patch, $"{_options.BaseUrl}/api/{_options.AppId}/tickets/{ticketId}?notifyNewResponsible={(notifyGroup ? "true" : "false")}")
+        {
+            Content = JsonContent.Create(operations)
+        };
+        patch.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await _http.SendAsync(patch, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct);
+            throw new TdxTicketException($"TDX returned {(int)response.StatusCode} {response.ReasonPhrase} releasing ticket {ticketId}: {body}");
+        }
     }
 
     /// <summary>Fixed subject for every ticket created through the "Besoin d'aide?" form — lets IT

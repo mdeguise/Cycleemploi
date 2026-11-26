@@ -117,6 +117,13 @@ public class D365AccessApproval
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Set when the TDX "D365 - Access" ticket was created ON HOLD for Tremblant IT because the employee had no
+    /// active AD account yet. PositionWatcher releases it to FinApp (AccountReleasedAt) once the account exists, and
+    /// reminds IT once (AccountReminderSentAt) when the start date arrives first.</summary>
+    public DateTime? AwaitingAccountSince { get; set; }
+    public DateTime? AccountReleasedAt { get; set; }
+    public DateTime? AccountReminderSentAt { get; set; }
+
     /// <summary>Set by Stage1 completing the form (non-Dynaway path only) — recorded separately
     /// from CompletedBy* because the FINAL sign-off on a two-stage request is Stage2's, not
     /// Stage1's. Null on the Dynaway path (single-stage — CompletedBy* covers it) and null until

@@ -451,13 +451,6 @@ public class D365AccessApprovalsController : ControllerBase
             return Ok(new CompleteD365AccessApprovalResultDto { Succeeded = true });
         }
 
-        if (await MissingTremblantEmailAsync(approval, ct) is { } noEmail)
-        {
-            // Keep what the approver entered; the approval stays pending until the address exists.
-            await _db.SaveChangesAsync(ct);
-            return Ok(noEmail);
-        }
-
         approval.Status = D365ApprovalStatus.Completed;
         approval.CompletedByObjectId = User.GetObjectId();
         approval.CompletedByDisplayName = actorDisplayName;
@@ -473,7 +466,8 @@ public class D365AccessApprovalsController : ControllerBase
         {
             Succeeded = result.Succeeded,
             TicketNumber = result.TicketNumber,
-            Error = result.Error
+            Error = result.Error,
+            Notice = result.Notice
         });
     }
 
@@ -484,8 +478,11 @@ public class D365AccessApprovalsController : ControllerBase
     [HttpPost("{requestId:int}/confirm-stage2")]
     public async Task<ActionResult<CompleteD365AccessApprovalResultDto>> ConfirmStage2(int requestId, ConfirmStage2Dto dto, CancellationToken ct)
     {
+        // Roles and the start date go on the ticket: both must be loaded here, as in Complete.
         var approval = await _db.D365AccessApprovals
+            .Include(a => a.Roles)
             .Include(a => a.Request).ThenInclude(r => r.Employees)
+            .Include(a => a.Request).ThenInclude(r => r.OnboardingDetail)
             .FirstOrDefaultAsync(a => a.RequestId == requestId, ct);
         if (approval is null) return NotFound();
 
@@ -499,12 +496,6 @@ public class D365AccessApprovalsController : ControllerBase
         if (dto.ApprovalLimit is { } newLimit && newLimit >= 0)
         {
             approval.ApprovalLimit = newLimit;
-        }
-
-        if (await MissingTremblantEmailAsync(approval, ct) is { } noEmail)
-        {
-            await _db.SaveChangesAsync(ct);
-            return Ok(noEmail);
         }
 
         approval.Status = D365ApprovalStatus.Completed;
@@ -522,18 +513,9 @@ public class D365AccessApprovalsController : ControllerBase
         {
             Succeeded = result.Succeeded,
             TicketNumber = result.TicketNumber,
-            Error = result.Error
+            Error = result.Error,
+            Notice = result.Notice
         });
-    }
-
-    /// <summary>D365 refuses external addresses: null when the employee has a @tremblant.ca one, otherwise the answer
-    /// the approval screens show ("not sent, create the account first").</summary>
-    private async Task<CompleteD365AccessApprovalResultDto?> MissingTremblantEmailAsync(D365AccessApproval approval, CancellationToken ct)
-    {
-        var employee = approval.Request.Employees.FirstOrDefault(e => e.RequestEmployeeId == approval.RequestEmployeeId)
-            ?? approval.Request.Employees.FirstOrDefault(e => e.IsPrimary) ?? approval.Request.Employees.FirstOrDefault();
-        if (employee is not null && await _emails.ResolveAsync(employee.WorkdayEmployeeId, ct) is not null) return null;
-        return new CompleteD365AccessApprovalResultDto { Succeeded = false, Error = TremblantEmailResolver.MissingMessage };
     }
 
     /// <summary>A Stage1 or Stage2 approver actively declining the request — terminal, no TDX
