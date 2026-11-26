@@ -67,17 +67,7 @@ function readDataUrl(file: File): Promise<string> {
 
 const approxBytes = (dataUrl: string) => Math.round((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
 
-/** The API answers validation errors as { error: "…" } — show just the message. */
-function messageOf(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.error) return String(parsed.error);
-  } catch {
-    /* not JSON */
-  }
-  return raw;
-}
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 function StatusBadge({ status }: { status: IssueStatus }) {
   return (

@@ -73,16 +73,7 @@ function IssueDetail({ id, onEdit }: { id: number; onEdit: (i: IssueReportDto) =
       setMessage('Suivi enregistré.');
       void queryClient.invalidateQueries({ queryKey: ['issues'] });
     },
-    onError: (err) => {
-      const raw = err instanceof Error ? err.message : String(err);
-      let msg = raw;
-      try {
-        msg = JSON.parse(raw).error ?? raw;
-      } catch {
-        /* plain text */
-      }
-      setMessage(msg);
-    },
+    onError: (err) => setMessage(err instanceof Error ? err.message : String(err)),
   });
 
   const copyForClaude = async () => {

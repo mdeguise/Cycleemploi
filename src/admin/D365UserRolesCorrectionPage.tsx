@@ -5,6 +5,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import type { D365UserSecurityRoleDto, EmployeeDto } from '../api/types';
 import { DiscrepancyTables } from './DiscrepanciesPage';
 import { pressable } from '../utils/a11y';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 type Mode = 'corrections' | 'ecarts';
 
@@ -39,6 +40,7 @@ function LinkRow({ row, onLinked, onDeleted }: { row: D365UserSecurityRoleDto; o
     }
   };
 
+  const [confirming, setConfirming] = useState(false);
   const handleDelete = async () => {
     await api.d365UserSecurityRoles.remove(row.id);
     onDeleted();
@@ -46,7 +48,20 @@ function LinkRow({ row, onLinked, onDeleted }: { row: D365UserSecurityRoleDto; o
 
   return (
     <tr style={{ borderBottom: '1px solid var(--border, #eee)', verticalAlign: 'top' }}>
-      <td style={{ padding: '8px 12px' }}>{row.userName}</td>
+      <td style={{ padding: '8px 12px' }}>
+        {row.userName}
+        {confirming && (
+          <ConfirmDialog
+            title="Supprimer cette ligne?"
+            confirmLabel="Supprimer la ligne"
+            onConfirm={handleDelete}
+            onClose={() => setConfirming(false)}
+          >
+            Le rôle <strong>{row.securityRole}</strong> importé pour <strong>{row.userName}</strong> sera supprimé. Cette
+            suppression ne peut pas être annulée.
+          </ConfirmDialog>
+        )}
+      </td>
       <td style={{ padding: '8px 12px' }}>{row.securityRole}</td>
       <td style={{ padding: '8px 12px', minWidth: 320 }}>
         <div className="employee-search">
@@ -85,7 +100,7 @@ function LinkRow({ row, onLinked, onDeleted }: { row: D365UserSecurityRoleDto; o
         {error && <div style={{ color: 'var(--danger, #c0392b)', fontSize: 13, marginTop: 4 }}>{error}</div>}
       </td>
       <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-        <button type="button" className="review-section__edit" onClick={handleDelete}>
+        <button type="button" className="review-section__edit" onClick={() => setConfirming(true)}>
           Supprimer
         </button>
       </td>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApi } from '../api/ApiContext';
 import type { AdAccountDto, AppUserDto, AppUserRole } from '../api/types';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 const ROLE_LABELS: Record<AppUserRole, string> = {
   Admin: 'Administrateur',
@@ -102,14 +103,10 @@ export function AppUsersAdminPage() {
     }
   };
 
+  const [toRemove, setToRemove] = useState<AppUserDto | null>(null);
   const handleRemove = async (id: number) => {
-    setLoadError(null);
-    try {
-      await api.appUsers.remove(id);
-      load();
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Erreur inconnue');
-    }
+    await api.appUsers.remove(id);
+    load();
   };
 
   return (
@@ -170,7 +167,7 @@ export function AppUsersAdminPage() {
                       <button
                         type="button"
                         className="review-section__edit"
-                        onClick={() => handleRemove(u.appUserId)}
+                        onClick={() => setToRemove(u)}
                         disabled={isLastAdmin}
                         title={isLastAdmin ? 'Le dernier administrateur ne peut pas être retiré' : undefined}
                       >
@@ -182,6 +179,18 @@ export function AppUsersAdminPage() {
               })}
             </tbody>
           </table>
+
+          {toRemove && (
+            <ConfirmDialog
+              title="Retirer cet utilisateur?"
+              confirmLabel="Retirer l'accès"
+              onConfirm={() => handleRemove(toRemove.appUserId)}
+              onClose={() => setToRemove(null)}
+            >
+              <strong>{toRemove.displayName ?? toRemove.sam}</strong> ({toRemove.sam}) n'aura plus accès à
+              l'administration de Cycle Emploi.
+            </ConfirmDialog>
+          )}
 
           <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
             <div className="field">

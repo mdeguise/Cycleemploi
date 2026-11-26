@@ -7,18 +7,12 @@ import type {
   TicketViewRowDto,
 } from '../api/types';
 import { TicketsTableView } from './TicketsTableView';
+import { REQUEST_TYPE_LABELS } from './requestTypeLabels';
 
 const STATUS_LABELS: Record<string, string> = {
   Soumise: 'Soumis',
   EnTraitement: 'En traitement',
   Completee: 'Complétée',
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  Onboarding: 'Nouvelle embauche',
-  Reactivation: 'Réactivation',
-  Offboarding: 'Cessation',
-  D365AccessOnly: 'Accès D365 (directe)',
 };
 
 const dateOnly = (v?: string | null) => (v ? new Date(v).toLocaleDateString('fr-CA') : '—');
@@ -275,7 +269,7 @@ export function RequestsAdminPage() {
           <div className="field__input-wrap">
             <select aria-label="Filtrer par type de demande" value={requestType} onChange={(ev) => { setPage(1); setRequestType(ev.target.value); }}>
               <option value="">Tous</option>
-              {Object.entries(TYPE_LABELS).map(([k, v]) => (
+              {Object.entries(REQUEST_TYPE_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>{v}</option>
               ))}
             </select>
@@ -353,7 +347,14 @@ export function RequestsAdminPage() {
                 >
                   <td style={{ padding: '8px 10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                      <strong>{it.requestNumber}</strong>
+                      <button
+                        type="button"
+                        className="row-open"
+                        aria-current={it.requestId === selectedId ? 'true' : undefined}
+                        onClick={(ev) => { ev.stopPropagation(); setSelectedId(it.requestId); }}
+                      >
+                        {it.requestNumber}
+                      </button>
                       {it.ticketsFailed > 0 && (
                         <span style={{ background: 'var(--tremblant-red-dark, #b00)', color: '#fff', borderRadius: 10, padding: '1px 8px', fontSize: 12 }}>
                           {it.ticketsFailed} à corriger
@@ -362,7 +363,7 @@ export function RequestsAdminPage() {
                     </div>
                     <div style={{ fontSize: 13 }}>{it.employeeNames.join(', ') || '—'}</div>
                     <div style={{ fontSize: 12, color: 'var(--muted, #666)' }}>
-                      {TYPE_LABELS[it.requestType] ?? it.requestType} · {STATUS_LABELS[it.status] ?? it.status} ·{' '}
+                      {REQUEST_TYPE_LABELS[it.requestType] ?? it.requestType} · {STATUS_LABELS[it.status] ?? it.status} ·{' '}
                       {dateOnly(it.submittedAt ?? it.createdAt)} · {it.demandePar}
                     </div>
                   </td>
@@ -383,7 +384,7 @@ export function RequestsAdminPage() {
           {detail && r && (
             <>
               <h3 style={{ margin: '0 0 4px' }}>
-                {r.requestNumber} — {TYPE_LABELS[r.requestType] ?? r.requestType}
+                {r.requestNumber} — {REQUEST_TYPE_LABELS[r.requestType] ?? r.requestType}
               </h3>
               <div style={{ color: 'var(--muted, #666)', fontSize: 13, marginBottom: 12 }}>
                 Demandé par {r.demandePar}

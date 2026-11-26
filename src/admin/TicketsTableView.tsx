@@ -1,10 +1,5 @@
 import type { LiveTicketState, TicketRefDto, TicketViewRowDto } from '../api/types';
-
-const TYPE_LABELS: Record<string, string> = {
-  Onboarding: 'Nouvelle embauche',
-  Reactivation: 'Réactivation',
-  Offboarding: 'Cessation',
-};
+import { REQUEST_TYPE_LABELS } from './requestTypeLabels';
 
 const STATE_STYLE: Record<LiveTicketState, { bg: string; text: string }> = {
   Open: { bg: 'var(--ok-bg, #1c7c3c)', text: 'OUVERT' },
@@ -89,9 +84,15 @@ export function TicketsTableView({
                 style={{ borderBottom: '1px solid var(--border, #eee)', cursor: 'pointer', verticalAlign: 'top' }}
               >
                 <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
-                  <strong>{row.requestNumber}</strong>
+                  <button
+                    type="button"
+                    className="row-open"
+                    onClick={(ev) => { ev.stopPropagation(); onSelect(row.requestId); }}
+                  >
+                    {row.requestNumber}
+                  </button>
                   <div style={{ fontSize: 12, color: 'var(--muted, #666)' }}>
-                    {TYPE_LABELS[row.requestType] ?? row.requestType}
+                    {REQUEST_TYPE_LABELS[row.requestType] ?? row.requestType}
                   </div>
                 </td>
                 <td style={{ padding: '8px 10px' }}>{row.employeeNames.join(', ') || '—'}</td>

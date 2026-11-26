@@ -2,17 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi } from '../api/ApiContext';
 
-/** The API answers validation errors as { error: "…" } — show just the message. */
-function messageOf(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err);
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed?.error) return String(parsed.error);
-  } catch {
-    /* not JSON */
-  }
-  return raw;
-}
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /**
  * Fil « Échange » d'un signalement : ce qui s'est dit et décidé, gardé avec le signalement (consigne de Marc,

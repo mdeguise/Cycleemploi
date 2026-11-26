@@ -1603,3 +1603,22 @@ input[type="text"] {
   min-width: 0;
   padding-left: 12px;
 }
+
+/* The request number that opens a row: a real button, so the keyboard can reach it (the row stays clickable). */
+.row-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.row-open:focus-visible {
+  outline: 2px solid var(--tremblant-red);
+  outline-offset: 3px;
+}

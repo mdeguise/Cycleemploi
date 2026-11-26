@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useWizard } from '../context/WizardContext';
-import { ApiError } from '../api/client';
 import { CcPicker } from '../components/CcPicker';
 import { StepFooter } from '../components/StepFooter';
 import { SubmissionModal } from '../components/SubmissionModal';
@@ -18,18 +17,8 @@ import {
 import { REGLE_DE_PAYE_AUTRE, ACCES_BADGE, BESOIN_CODE_ALARME, STATIONNEMENT_REQUIS, ACCES_D365, DYNAWAY } from '../data/catalogs';
 import { formatDateFr } from '../utils/formatDate';
 
-/** The backend rejects an exact repeat submission (same requester/type/employees within 5 minutes,
- * see RequestsController.Create) with 409 + a JSON body carrying a requester-friendly message
- * naming the original request number — surface that instead of the generic fallback. */
+/** The server's own sentence (e.g. the 409 for an identical repeat names the original request number). */
 function extractSubmitErrorMessage(err: unknown): string {
-  if (err instanceof ApiError && err.status === 409) {
-    try {
-      const body = JSON.parse(err.message) as { error?: string };
-      if (body.error) return body.error;
-    } catch {
-      // Not JSON — fall through to the generic message below.
-    }
-  }
   return err instanceof Error ? err.message : 'La soumission a échoué. Veuillez réessayer.';
 }
 

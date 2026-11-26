@@ -15,6 +15,32 @@ export class ApiError extends Error {
   }
 }
 
+/** The sentence to show for a failed call. The API answers with plain text, `{ error }`, `{ errors }` or a
+ * ProblemDetails body; the person must never see the raw JSON (the raw body still goes to the issue reports). */
+function readableError(body: string, status: number): string {
+  const fallback = `Le serveur a refusé ou n'a pas pu traiter la demande (erreur ${status}).`;
+  const text = body.trim();
+  if (!text) return fallback;
+  try {
+    const data: unknown = JSON.parse(text);
+    if (typeof data === 'string') return data;
+    if (data && typeof data === 'object') {
+      // A ProblemDetails "title" alone is only the English HTTP reason ("Not Found"): the fallback says it better.
+      const d = data as { error?: unknown; message?: unknown; detail?: unknown; errors?: unknown };
+      for (const value of [d.error, d.message, d.detail]) {
+        if (typeof value === 'string' && value.trim()) return value;
+      }
+      const list = d.errors && typeof d.errors === 'object' ? Object.values(d.errors as object).flat() : [];
+      const messages = list.filter((v): v is string => typeof v === 'string');
+      if (messages.length) return messages.join(' ');
+    }
+    return fallback;
+  } catch {
+    // Plain text — unless it is an error page or a stack trace.
+    return text.startsWith('<') || text.length > 500 ? fallback : text;
+  }
+}
+
 /**
  * Thin fetch wrapper. No token is attached — the app relies on Windows Integrated Auth
  * (Negotiate): the browser automatically answers the server's auth challenge with the user's
@@ -46,7 +72,7 @@ export function createApiClient() {
     if (!response.ok) {
       const text = await response.text().catch(() => '');
       noteError({ method, url: path, status: response.status, message: text || response.statusText });
-      throw new ApiError(response.status, text || response.statusText);
+      throw new ApiError(response.status, readableError(text, response.status));
     }
 
     if (response.status === 204) {
@@ -58,7 +84,7 @@ export function createApiClient() {
 
   async function getText(path: string): Promise<string> {
     const response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include' });
-    if (!response.ok) throw new ApiError(response.status, await response.text().catch(() => response.statusText));
+    if (!response.ok) throw new ApiError(response.status, readableError(await response.text().catch(() => ''), response.status));
     return response.text();
   }
 

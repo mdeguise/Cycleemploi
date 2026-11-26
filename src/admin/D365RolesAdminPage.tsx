@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import type { D365SecurityRoleMappingDto } from '../api/types';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export function D365RolesAdminPage() {
   const api = useApi();
@@ -58,6 +59,7 @@ export function D365RolesAdminPage() {
     }
   };
 
+  const [toDelete, setToDelete] = useState<(typeof mappings)[number] | null>(null);
   const handleDelete = async (id: number) => {
     await api.d365SecurityRoles.remove(id);
     load();
@@ -153,7 +155,7 @@ export function D365RolesAdminPage() {
                 </td>
                 <td style={{ padding: '8px 12px' }}>{m.role}</td>
                 <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                  <button type="button" className="review-section__edit" onClick={() => handleDelete(m.id)}>
+                  <button type="button" className="review-section__edit" onClick={() => setToDelete(m)}>
                     Supprimer
                   </button>
                 </td>
@@ -161,6 +163,18 @@ export function D365RolesAdminPage() {
             ))}
           </tbody>
         </table>
+      )}
+
+      {toDelete && (
+        <ConfirmDialog
+          title="Supprimer ce rôle?"
+          confirmLabel="Supprimer le rôle"
+          onConfirm={() => handleDelete(toDelete.id)}
+          onClose={() => setToDelete(null)}
+        >
+          Le rôle <strong>{toDelete.role}</strong> ne sera plus demandé pour le code d'emploi{' '}
+          <strong>{toDelete.jobCode}</strong>.
+        </ConfirmDialog>
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '../api/ApiContext';
 import type { D365ApprovalRole, D365ApproverDto, D365ViewerDto } from '../api/types';
 import { usePicker, PickerField } from '../components/AdPicker';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 const APPROVAL_ROLE_LABELS: Record<string, string> = {
   Dynaway: 'DYNAWAY (étape unique)',
@@ -61,14 +62,10 @@ function ApproversSection() {
     }
   };
 
+  const [toRemove, setToRemove] = useState<D365ApproverDto | null>(null);
   const handleRemove = async (id: number) => {
-    setLoadError(null);
-    try {
-      await api.d365Approvers.remove(id);
-      load();
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Erreur inconnue');
-    }
+    await api.d365Approvers.remove(id);
+    load();
   };
 
   return (
@@ -120,7 +117,7 @@ function ApproversSection() {
                   </td>
                   <td style={{ padding: '8px 12px' }}>{new Date(a.createdAt).toLocaleDateString('fr-CA')}</td>
                   <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    <button type="button" className="review-section__edit" onClick={() => handleRemove(a.d365ApproverId)}>
+                    <button type="button" className="review-section__edit" onClick={() => setToRemove(a)}>
                       Retirer
                     </button>
                   </td>
@@ -128,6 +125,18 @@ function ApproversSection() {
               ))}
             </tbody>
           </table>
+
+          {toRemove && (
+            <ConfirmDialog
+              title="Retirer cet approbateur?"
+              confirmLabel="Retirer l'approbateur"
+              onConfirm={() => handleRemove(toRemove.d365ApproverId)}
+              onClose={() => setToRemove(null)}
+            >
+              <strong>{toRemove.displayName}</strong> ne pourra plus agir sur les demandes D365 avec le rôle «{' '}
+              {APPROVAL_ROLE_LABELS[toRemove.approvalRole] ?? toRemove.approvalRole} ».
+            </ConfirmDialog>
+          )}
 
           <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
             <PickerField picker={picker} />
@@ -198,14 +207,10 @@ function ViewersSection() {
     }
   };
 
+  const [toRemove, setToRemove] = useState<D365ViewerDto | null>(null);
   const handleRemove = async (id: number) => {
-    setLoadError(null);
-    try {
-      await api.d365Viewers.remove(id);
-      load();
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Erreur inconnue');
-    }
+    await api.d365Viewers.remove(id);
+    load();
   };
 
   return (
@@ -246,7 +251,7 @@ function ViewersSection() {
                   <td style={{ padding: '8px 12px' }}>{v.email ?? '—'}</td>
                   <td style={{ padding: '8px 12px' }}>{new Date(v.createdAt).toLocaleDateString('fr-CA')}</td>
                   <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    <button type="button" className="review-section__edit" onClick={() => handleRemove(v.d365ViewerId)}>
+                    <button type="button" className="review-section__edit" onClick={() => setToRemove(v)}>
                       Retirer
                     </button>
                   </td>
@@ -254,6 +259,17 @@ function ViewersSection() {
               ))}
             </tbody>
           </table>
+
+          {toRemove && (
+            <ConfirmDialog
+              title="Retirer cet accès en lecture?"
+              confirmLabel="Retirer l'accès"
+              onConfirm={() => handleRemove(toRemove.d365ViewerId)}
+              onClose={() => setToRemove(null)}
+            >
+              <strong>{toRemove.displayName}</strong> ne pourra plus consulter les approbations D365.
+            </ConfirmDialog>
+          )}
 
           <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520 }}>
             <PickerField picker={picker} />
