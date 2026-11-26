@@ -71,6 +71,7 @@ public class TicketOrchestrationService : ITicketOrchestrationService
     private readonly AppDbContext _db;
     private readonly WorkdayContext _workday;
     private readonly IAdDirectoryService _ad;
+    private readonly ITremblantEmailResolver _tremblantEmails;
     private readonly IFreshdeskService _freshdesk;
     private readonly FreshdeskOptions _freshdeskOptions;
     private readonly IDynamicsEamService _dynamics;
@@ -115,6 +116,7 @@ public class TicketOrchestrationService : ITicketOrchestrationService
         AppDbContext db,
         WorkdayContext workday,
         IAdDirectoryService ad,
+        ITremblantEmailResolver tremblantEmails,
         IFreshdeskService freshdesk,
         IOptions<FreshdeskOptions> freshdeskOptions,
         IDynamicsEamService dynamics,
@@ -132,6 +134,7 @@ public class TicketOrchestrationService : ITicketOrchestrationService
         _hebergements = hebergements;
         _workday = workday;
         _ad = ad;
+        _tremblantEmails = tremblantEmails;
         _freshdesk = freshdesk;
         _freshdeskOptions = freshdeskOptions.Value;
         _dynamics = dynamics;
@@ -1259,18 +1262,16 @@ public class TicketOrchestrationService : ITicketOrchestrationService
 
             var workdayInfo = await _workday.WorkdayDemographics
                 .Where(w => w.EmployeeId == employee.WorkdayEmployeeId && w.PrimaryJob == true)
-                .Select(w => new { w.WorkEmail, w.Email, w.ManagerId, w.Manager })
+                .Select(w => new { w.ManagerId, w.Manager })
                 .FirstOrDefaultAsync(ct);
             if (workdayInfo is null)
             {
                 throw new InvalidOperationException($"No active Workday record found for employee {employee.WorkdayEmployeeId}.");
             }
 
-            var employeeEmail = workdayInfo.WorkEmail ?? workdayInfo.Email;
-            if (string.IsNullOrWhiteSpace(employeeEmail))
-            {
-                throw new InvalidOperationException("Employee has no email address on file in Workday.");
-            }
+            // @tremblant.ca only — never the personal address (see TremblantEmailResolver). A retry reaches this again.
+            var employeeEmail = await _tremblantEmails.ResolveAsync(employee.WorkdayEmployeeId, ct)
+                ?? throw new InvalidOperationException(TremblantEmailResolver.MissingMessage);
 
             var managerName = workdayInfo.Manager;
             if (!string.IsNullOrWhiteSpace(workdayInfo.ManagerId))

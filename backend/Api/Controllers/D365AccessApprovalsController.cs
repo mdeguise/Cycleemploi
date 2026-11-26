@@ -46,6 +46,7 @@ public class D365AccessApprovalsController : ControllerBase
     private readonly ID365ViewerService _viewers;
     private readonly IAppUserService _appUsers;
     private readonly IAdDirectoryService _ad;
+    private readonly ITremblantEmailResolver _emails;
     private readonly ITicketOrchestrationService _orchestration;
     private readonly ITicketStatusService _statuses;
     private readonly RequestNumberService _requestNumbers;
@@ -58,6 +59,7 @@ public class D365AccessApprovalsController : ControllerBase
         ID365ViewerService viewers,
         IAppUserService appUsers,
         IAdDirectoryService ad,
+        ITremblantEmailResolver emails,
         ITicketOrchestrationService orchestration,
         ITicketStatusService statuses,
         RequestNumberService requestNumbers,
@@ -69,6 +71,7 @@ public class D365AccessApprovalsController : ControllerBase
         _viewers = viewers;
         _appUsers = appUsers;
         _ad = ad;
+        _emails = emails;
         _orchestration = orchestration;
         _statuses = statuses;
         _requestNumbers = requestNumbers;
@@ -279,7 +282,7 @@ public class D365AccessApprovalsController : ControllerBase
             CanCancel = canCancel && isActionableStatus,
             RequesterName = approval.Request.CreatedByDisplayName,
             EmployeeName = employee.NameSnapshot,
-            EmployeeEmail = workdayInfo?.WorkEmail ?? workdayInfo?.Email,
+            EmployeeEmail = await _emails.ResolveAsync(employee.WorkdayEmployeeId, ct),
             ManagerName = managerName,
             PositionTitle = workdayInfo?.PositionTitle ?? employee.PositionSnapshot,
             JobCode = workdayInfo?.JobCode ?? employee.CodeEmploiSnapshot,
@@ -448,6 +451,13 @@ public class D365AccessApprovalsController : ControllerBase
             return Ok(new CompleteD365AccessApprovalResultDto { Succeeded = true });
         }
 
+        if (await MissingTremblantEmailAsync(approval, ct) is { } noEmail)
+        {
+            // Keep what the approver entered; the approval stays pending until the address exists.
+            await _db.SaveChangesAsync(ct);
+            return Ok(noEmail);
+        }
+
         approval.Status = D365ApprovalStatus.Completed;
         approval.CompletedByObjectId = User.GetObjectId();
         approval.CompletedByDisplayName = actorDisplayName;
@@ -491,6 +501,12 @@ public class D365AccessApprovalsController : ControllerBase
             approval.ApprovalLimit = newLimit;
         }
 
+        if (await MissingTremblantEmailAsync(approval, ct) is { } noEmail)
+        {
+            await _db.SaveChangesAsync(ct);
+            return Ok(noEmail);
+        }
+
         approval.Status = D365ApprovalStatus.Completed;
         approval.CompletedByObjectId = User.GetObjectId();
         approval.CompletedByDisplayName = _ad.GetUserInfo(User.GetSamAccountName()).DisplayName ?? User.GetObjectId();
@@ -508,6 +524,16 @@ public class D365AccessApprovalsController : ControllerBase
             TicketNumber = result.TicketNumber,
             Error = result.Error
         });
+    }
+
+    /// <summary>D365 refuses external addresses: null when the employee has a @tremblant.ca one, otherwise the answer
+    /// the approval screens show ("not sent, create the account first").</summary>
+    private async Task<CompleteD365AccessApprovalResultDto?> MissingTremblantEmailAsync(D365AccessApproval approval, CancellationToken ct)
+    {
+        var employee = approval.Request.Employees.FirstOrDefault(e => e.RequestEmployeeId == approval.RequestEmployeeId)
+            ?? approval.Request.Employees.FirstOrDefault(e => e.IsPrimary) ?? approval.Request.Employees.FirstOrDefault();
+        if (employee is not null && await _emails.ResolveAsync(employee.WorkdayEmployeeId, ct) is not null) return null;
+        return new CompleteD365AccessApprovalResultDto { Succeeded = false, Error = TremblantEmailResolver.MissingMessage };
     }
 
     /// <summary>A Stage1 or Stage2 approver actively declining the request — terminal, no TDX
@@ -605,7 +631,7 @@ public class D365AccessApprovalsController : ControllerBase
         {
             WorkdayEmployeeId = workdayEmployeeId,
             EmployeeName = $"{workdayInfo.PreferredFirstName ?? workdayInfo.FirstName} {workdayInfo.LastName}",
-            EmployeeEmail = workdayInfo.WorkEmail ?? workdayInfo.Email,
+            EmployeeEmail = await _emails.ResolveAsync(workdayEmployeeId, ct),
             ManagerName = managerName,
             PositionTitle = workdayInfo.PositionTitle,
             JobCode = workdayInfo.JobCode,
