@@ -23,6 +23,7 @@ import { ReportIssueButton } from '../issues/IssueReporter';
 import { pressable } from '../utils/a11y';
 import { PosteRetourPicker } from '../components/PosteRetourPicker';
 import { CcPicker } from '../components/CcPicker';
+import { AdAccountDelayNotice } from '../components/AdAccountDelayNotice';
 import type { CcPerson } from '../types';
 
 function initials(prenom: string, nom: string) {
@@ -507,11 +508,14 @@ export function BatchOnboardingPage() {
     return new Set(ids).size !== ids.length;
   })();
 
-  const allValid = rows.length > 0 && rows.every(isRowValid) && !hasDuplicateEmployees;
+  /** Only people whose request does not exist yet are (re)sent: sending a created one again would duplicate its
+   * request and all its tickets (the server only refuses an identical repeat for 5 minutes). */
+  const rowsToSend = rows.filter((r) => results[r.id]?.status !== 'ok');
+  const allValid = rowsToSend.length > 0 && rowsToSend.every(isRowValid) && !hasDuplicateEmployees;
 
-  /** Back to the standard form; asks first when people were already entered and nothing was submitted yet. */
+  /** Back to the standard form; asks first when some people entered here do not have their request yet. */
   const cancelBatch = () => {
-    const hasWork = rows.some((r) => r.employee) && !Object.keys(results).length;
+    const hasWork = rowsToSend.some((r) => r.employee);
     if (hasWork && !window.confirm('Voulez-vous vraiment annuler ce lot? Les données non enregistrées seront perdues.')) return;
     navigate('/');
   };
@@ -585,15 +589,18 @@ export function BatchOnboardingPage() {
 
   const submitBatch = async () => {
     setIsSubmitting(true);
-    const initial: Record<string, RowResult> = {};
-    rows.forEach((r) => {
-      initial[r.id] = { status: 'pending' };
+    // Keep the results of the requests already created; only the others go back to "pending".
+    setResults((prev) => {
+      const next = { ...prev };
+      rowsToSend.forEach((r) => {
+        next[r.id] = { status: 'pending' };
+      });
+      return next;
     });
-    setResults(initial);
 
     // Sequential on purpose — each row fires its own Freshdesk/TDX/D365 integrations; submitting a
     // whole batch in parallel would hammer those systems all at once for no real benefit.
-    for (const row of rows) {
+    for (const row of rowsToSend) {
       try {
         const created = await api.requests.submit(buildDto(row));
         setResults((prev) => ({ ...prev, [row.id]: { status: 'ok', requestNumber: created.requestNumber } }));
@@ -637,6 +644,10 @@ export function BatchOnboardingPage() {
                 (Freshdesk, TDX, D365). L'accès D365, s'il est requis, se configure individuellement par personne.
               </div>
             </div>
+          </div>
+
+          <div style={{ marginBottom: 16 }}>
+            <AdAccountDelayNotice />
           </div>
 
           <div className="type-demande-grid" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 20 }}>
@@ -688,8 +699,11 @@ export function BatchOnboardingPage() {
               const result = results[row.id];
               const isCustom = row.customProfile !== null;
               const isExpanded = expandedRowId === row.id;
+              // A created request (or one being sent) can no longer be edited from this screen.
+              const locked = result?.status === 'ok' || result?.status === 'pending';
               return (
                 <div key={row.id} className="choice-card" style={{ cursor: 'default', flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                  <div inert={locked} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 10, opacity: locked ? 0.6 : 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <div style={{ flex: '1 1 260px' }}>
                       <EmployeeCell
@@ -821,6 +835,7 @@ export function BatchOnboardingPage() {
                       />
                     </div>
                   )}
+                  </div>
 
                   {result && (
                     <div
@@ -857,10 +872,16 @@ export function BatchOnboardingPage() {
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 20 }}>
             <button type="button" className="btn btn-secondary" disabled={isSubmitting} onClick={cancelBatch}>
-              Annuler
+              {hasResults && rowsToSend.length === 0 ? 'Fermer' : 'Annuler'}
             </button>
             <button type="button" className="btn btn-primary" disabled={!allValid || isSubmitting} onClick={submitBatch}>
-              {isSubmitting ? 'Soumission en cours…' : `Soumettre le lot (${rows.length})`}
+              {isSubmitting
+                ? 'Soumission en cours…'
+                : !hasResults
+                  ? `Soumettre le lot (${rows.length})`
+                  : rowsToSend.length === 0
+                    ? 'Lot soumis'
+                    : `Soumettre les demandes restantes (${rowsToSend.length})`}
             </button>
           </div>
 
