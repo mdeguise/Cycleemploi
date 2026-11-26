@@ -221,7 +221,8 @@ public class TdxService : ITdxService
         // No AD account yet: Tremblant IT holds the ticket until the account exists (see ReleaseD365TicketAsync).
         if (input.AwaitingAccount) payload["StatusID"] = _options.OnHoldStatusId;
 
-        return await PostTicketAsync(payload, token, ct);
+        // Waiting ticket: TDX e-mails the responsible group (Tremblant IT), who has something to do. Not the requester.
+        return await PostTicketAsync(payload, token, ct, input.AwaitingAccount ? "?NotifyResponsible=true" : "");
     }
 
     public async Task ReleaseD365TicketAsync(int ticketId, string employeeEmail, bool notifyGroup, CancellationToken ct)
@@ -343,9 +344,9 @@ public class TdxService : ITdxService
         }
     }
 
-    private async Task<int> PostTicketAsync(object payload, string token, CancellationToken ct)
+    private async Task<int> PostTicketAsync(object payload, string token, CancellationToken ct, string query = "")
     {
-        using var requestMessage = new HttpRequestMessage(HttpMethod.Post, $"{_options.BaseUrl}/api/{_options.AppId}/tickets")
+        using var requestMessage = new HttpRequestMessage(HttpMethod.Post, $"{_options.BaseUrl}/api/{_options.AppId}/tickets{query}")
         {
             Content = JsonContent.Create(payload)
         };
