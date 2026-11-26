@@ -1247,9 +1247,15 @@ public class TicketOrchestrationService : ITicketOrchestrationService
                 .Select(t => t.TicketNumber)
                 .FirstOrDefaultAsync(ct);
             var start = request.OnboardingDetail?.DateEntreePrevue;
+            // The date IT may act comes first: this is what a technician must not miss.
+            var when = start is not { } arrival
+                ? "Date d'arrivée non indiquée dans la demande : créer le compte au plus tôt 48 h avant la première journée de travail."
+                : DateOnly.FromDateTime(DateTime.Today) < AdAccountWindow.OpensOn(arrival)
+                    ? $"À CRÉER À COMPTER DU {AdAccountWindow.OpensOn(arrival):yyyy-MM-dd}, PAS AVANT (48 h avant l'arrivée du {arrival:yyyy-MM-dd}, date fournie par le gestionnaire)."
+                    : $"À CRÉER DÈS MAINTENANT : arrivée le {arrival:yyyy-MM-dd} (date fournie par le gestionnaire), le délai de 48 h est commencé.";
             var note =
                 $"EN ATTENTE DU COMPTE AD — TI Tremblant : créer le compte Active Directory et le courriel @tremblant.ca de {employee.NameSnapshot} ({employee.WorkdayEmployeeId}), demande {request.RequestNumber}.\n" +
-                (start is null ? "" : $"Date d'arrivée prévue : {start:yyyy-MM-dd}.\n") +
+                when + "\n" +
                 (string.IsNullOrWhiteSpace(hiringTicket) ? "" : $"Billet TI de la même demande : {hiringTicket}.\n") +
                 "Dès que le compte sera actif, ce billet sera envoyé automatiquement à ENT - FinApp Triage avec l'adresse (aucune autre action requise).\n" +
                 "Waiting for the AD account: this ticket will be sent to FinApp automatically once it exists.";
@@ -1339,9 +1345,13 @@ public class TicketOrchestrationService : ITicketOrchestrationService
             approval.AwaitingAccountSince = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
             await TryNoteAwaitingAccountAsync(request, employee, ticketId, ct);
+            var opens = request.OnboardingDetail?.DateEntreePrevue is { } arrival
+                && DateOnly.FromDateTime(DateTime.Today) < AdAccountWindow.OpensOn(arrival)
+                    ? $" Les TI créeront le compte à compter du {AdAccountWindow.OpensOn(arrival):yyyy-MM-dd} (48 h avant l'arrivée)."
+                    : "";
             return new TicketRetryResult(true, ticketId.ToString(), null,
                 "Aucun compte AD actif pour cet employé : le billet est créé EN ATTENTE (On Hold) chez TR - IT Operations. " +
-                "Il sera envoyé automatiquement à FinApp dès que le compte AD sera créé (vérification chaque heure).");
+                "Il sera envoyé automatiquement à FinApp dès que le compte AD sera créé (vérification chaque heure)." + opens);
         }
         catch (Exception ex)
         {

@@ -124,7 +124,9 @@ public class PositionWatcher(
     }
 
     /// <summary>D365 tickets created ON HOLD because the employee had no active AD account: as soon as it exists, write the
-    /// address into the ticket and send it to FinApp. If the start date arrives first, remind Tremblant IT once. A ticket
+    /// address into the ticket and send it to FinApp. When the 48-hour window opens (see AdAccountWindow) and the account
+    /// is still missing, remind Tremblant IT once — unless the ticket was created inside the window, its note already
+    /// says "now". A ticket
     /// someone closed or cancelled in TDX is no longer followed.</summary>
     private async Task<(int Released, int Errors)> ReleaseAwaitingAccountsAsync(bool dryRun, List<string> details, CancellationToken ct)
     {
@@ -180,11 +182,14 @@ public class PositionWatcher(
                 }
 
                 var start = request.OnboardingDetail?.DateEntreePrevue;
-                if (start is { } day && day <= DateOnly.FromDateTime(DateTime.Today).AddDays(1) && approval.AccountReminderSentAt is null)
+                var waitingSince = DateOnly.FromDateTime(DateTime.SpecifyKind(approval.AwaitingAccountSince!.Value, DateTimeKind.Utc).ToLocalTime());
+                if (start is { } day && approval.AccountReminderSentAt is null
+                    && DateOnly.FromDateTime(DateTime.Today) >= AdAccountWindow.OpensOn(day)
+                    && waitingSince < AdAccountWindow.OpensOn(day))
                 {
                     if (dryRun) { details.Add($"(simulation) {request.RequestNumber}: rappel aux TI sur le billet {ticketId} (arrivée {day:yyyy-MM-dd})"); continue; }
                     await tdx.AddFeedEntryAsync(ticketId,
-                        $"RAPPEL aux TI Tremblant : l'arrivée de {employee.NameSnapshot} est prévue le {day:yyyy-MM-dd} et le compte AD / courriel @tremblant.ca n'existe pas encore. Le billet reste en attente.", ct);
+                        $"RAPPEL aux TI Tremblant : c'est maintenant le moment de créer le compte AD et le courriel @tremblant.ca de {employee.NameSnapshot} (arrivée le {day:yyyy-MM-dd}, 48 h avant). Le billet reste en attente.", ct);
                     approval.AccountReminderSentAt = DateTime.UtcNow;
                     await db.SaveChangesAsync(ct);
                     details.Add($"{request.RequestNumber}: rappel ajouté au billet D365 {ticketId}");
