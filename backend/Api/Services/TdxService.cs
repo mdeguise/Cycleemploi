@@ -168,7 +168,7 @@ public class TdxService : ITdxService
         }
         if (input.StartDate is { } startDate)
         {
-            rows.Add(("User's Start Date", startDate.ToDateTime(TimeOnly.MinValue).ToString("dddd, MMMM d, yyyy")));
+            rows.Add(("DATE EFFECTIVE :", startDate.ToDateTime(TimeOnly.MinValue).ToString("dddd, MMMM d, yyyy")));
         }
         foreach (var role in input.Roles)
         {

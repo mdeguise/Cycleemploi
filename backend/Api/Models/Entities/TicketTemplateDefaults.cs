@@ -276,11 +276,11 @@ public static class TicketTemplateDefaults
             OnboardingMainRequestFields,
             AllowsEmployeeFields: true,
             Block(
+                Field("DATE EFFECTIVE ", "DateEntreePrevue"),
                 Field("Demandé par", "RequestedBy"),
                 Field("Date de création", "CreatedDate"),
                 EmployeeGroup("Employé", ("Nom", "EmployeeName"), ("Poste", "Poste"), ("Département", "Departement"), ("Gestionnaire", "Gestionnaire"), ("Type d'emploi", "TypeEmploi")),
                 Heading("Détails"),
-                Field("Date d'entrée prévue", "DateEntreePrevue"),
                 Field("Règle de paye", "RegleDePaye"),
                 Field("Commentaire règle de paye", "RegleDePayeCommentaire"),
                 Heading("Accès demandés"),
@@ -304,11 +304,11 @@ public static class TicketTemplateDefaults
             OffboardingMainRequestFields,
             AllowsEmployeeFields: true,
             Block(
+                Field("DATE EFFECTIVE ", "DerniereJournee"),
                 Field("Demandé par", "RequestedBy"),
                 Field("Date de création", "CreatedDate"),
                 EmployeeGroup("Employé(s) visé(s)", ("Nom", "EmployeeName"), ("Poste", "Poste"), ("Département", "Departement")),
                 Heading("Détails de la cessation"),
-                Field("Dernière journée", "DerniereJournee"),
                 Field("Indemnité de vacances", "IndemniteVacances"),
                 Field("Motif de la fin d'emploi ou de la mise à pied", "RaisonArret"),
                 Field("Précisions sur le motif", "DetailsRaison"),
@@ -325,7 +325,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de début prévue", "DateEntreePrevue"),
+                Field("DATE EFFECTIVE ", "DateEntreePrevue"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste"), ("Groupe de paye", "PayGroup"), ("Tous les codes d'emploi", "AllJobCodes")))),
 
         new(
@@ -337,7 +337,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de début prévue", "DateEntreePrevue"),
+                Field("DATE EFFECTIVE ", "DateEntreePrevue"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste"), ("Groupe de paye", "PayGroup")),
                 Heading("Commentaires"),
                 Field("Uniformes et matériel à fournir", "CommentairesRedingote"))),
@@ -351,7 +351,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de fin (dernière journée)", "DerniereJournee"),
+                Field("DATE EFFECTIVE ", "DerniereJournee"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste"), ("Groupe de paye", "PayGroup"), ("Tous les codes d'emploi", "AllJobCodes")))),
 
         new(
@@ -363,7 +363,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de fin (dernière journée)", "DerniereJournee"),
+                Field("DATE EFFECTIVE ", "DerniereJournee"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste"), ("Groupe de paye", "PayGroup")),
                 Heading("Commentaires"),
                 Field("Uniformes et matériel à fournir", "CommentairesRedingote"))),
@@ -377,7 +377,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de début prévue", "DateEntreePrevue"),
+                Field("DATE EFFECTIVE ", "DateEntreePrevue"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste")),
                 Heading("Stationnement"),
                 Field("Stationnement requis", "Stationnement"),
@@ -392,7 +392,7 @@ public static class TicketTemplateDefaults
             AllowsEmployeeFields: true,
             Block(
                 Field("Type de demande", "RequestTypeLabel"),
-                Field("Date de fin (dernière journée)", "DerniereJournee"),
+                Field("DATE EFFECTIVE ", "DerniereJournee"),
                 EmployeeGroup(null, ("Nom employé", "EmployeeName"), ("Gestionnaire", "Gestionnaire"), ("Titre du poste", "Poste")),
                 Heading("Stationnement"),
                 Field("Stationnement requis", "Stationnement"),
@@ -424,7 +424,7 @@ public static class TicketTemplateDefaults
             TdxDescriptionRequestFields,
             AllowsEmployeeFields: true,
             Inline(
-                F("EmployeeName"), T(" - "), F("Gestionnaire"), T(" - "), F("Poste"), T(" - "), F("CodeEmploi"), T(" - "), F("DateEffective"),
+                F("EmployeeName"), T(" - "), F("Gestionnaire"), T(" - "), F("Poste"), T(" - "), F("CodeEmploi"), T(" - DATE EFFECTIVE : "), F("DateEffective"),
                 T("<h4>Accès et applications</h4><b>Systèmes et accès demandés :</b> "), F("SystemesAcces"),
                 T("<br><b>Zones ou édifices requis (badge) :</b> "), F("ZonesBadge"),
                 T("<br><b>Justification des accès :</b> "), F("JustificationAcces"),
@@ -442,7 +442,7 @@ public static class TicketTemplateDefaults
             TdxDescriptionOffboardingRequestFields,
             AllowsEmployeeFields: true,
             Inline(
-                F("EmployeeName"), T(" - "), F("Gestionnaire"), T(" - "), F("Poste"), T(" - "), F("CodeEmploi"), T(" - "), F("DateEffective"),
+                F("EmployeeName"), T(" - "), F("Gestionnaire"), T(" - "), F("Poste"), T(" - "), F("CodeEmploi"), T(" - DATE EFFECTIVE : "), F("DateEffective"),
                 T("<h4>Détails de la cessation</h4><b>Motif de la fin d'emploi ou de la mise à pied :</b> "), F("RaisonArret"),
                 T("<br><b>Précisions sur le motif :</b> "), F("DetailsRaison"),
                 T("<br><b>Cet équipier est-il admissible à une réembauche? :</b> "), F("Reembaucheriez"),

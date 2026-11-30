@@ -227,9 +227,9 @@ public class FreshdeskService : IFreshdeskService
         static string E(string? v) => System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(v) ? "—" : v);
         var od = request.OffboardingDetail;
         var sb = new System.Text.StringBuilder();
-        sb.Append("<p><b>Type de demande:</b> ").Append(E(request.RequestType.ToFrenchLabel())).Append("<br>")
-          .Append("<b>Motif:</b> ").Append(E(od?.RaisonArret)).Append("<br>")
-          .Append("<b>Date de fin (dernière journée):</b> ").Append(E(od?.DerniereJournee?.ToString("yyyy-MM-dd"))).Append("</p>");
+        sb.Append("<p><b>DATE EFFECTIVE :</b> ").Append(E(od?.DerniereJournee?.ToString("yyyy-MM-dd"))).Append("<br>")
+          .Append("<b>Type de demande:</b> ").Append(E(request.RequestType.ToFrenchLabel())).Append("<br>")
+          .Append("<b>Motif:</b> ").Append(E(od?.RaisonArret)).Append("</p>");
         foreach (var emp in request.Employees)
         {
             var mine = rows.Where(r => r.WorkdayEmployeeId == emp.WorkdayEmployeeId).ToList();
