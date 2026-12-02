@@ -19,7 +19,7 @@ import {
 } from '../steps/StepD365Dynaway';
 import type { EmployeeDto, SubmitRequestDto } from '../api/types';
 import tremblantLogo from '../assets/logo-tremblant.png';
-import { ReportIssueButton } from '../issues/IssueReporter';
+import { ReportIssueButton } from '../components/ReportIssueButton';
 import { pressable } from '../utils/a11y';
 import { PosteRetourPicker } from '../components/PosteRetourPicker';
 import { CcPicker } from '../components/CcPicker';

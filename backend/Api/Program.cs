@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Server.IISIntegration;
 using Microsoft.EntityFrameworkCore;
 using TremblantLifecycle.Api.Data;
 using TremblantLifecycle.Api.Services;
+using TremblantLifecycle.Api.Signalements;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -78,8 +79,16 @@ builder.Services.Configure<SendGridOptions>(builder.Configuration.GetSection("Se
 builder.Services.Configure<OffboardingNotificationOptions>(builder.Configuration.GetSection("OffboardingNotification"));
 builder.Services.Configure<HebergementOptions>(builder.Configuration.GetSection("Hebergement"));
 builder.Services.AddSingleton<IHebergementLookup, HebergementLookup>();
+// « Signaler un problème » : module Signalements (backend/Api/Signalements, copié depuis D:\Github\Signalements — ne pas
+// modifier la copie) branché par Services/CycleSignalementsHote.cs. Tables au pluriel gardées telles quelles
+// (dbo.IssueReports, dbo.IssueReportImages ; le fil reste dbo.IssueReportMessage). Avis par le SendGrid de l'application.
 builder.Services.Configure<IssuesOptions>(builder.Configuration.GetSection("Issues"));
-builder.Services.AddScoped<IIssueNotifier, IssueNotifier>();
+builder.Services.AddSignalements<CycleSignalementsHote>(o =>
+{
+    o.ChaineConnexion = builder.Configuration.GetConnectionString("AppDb")!;
+    o.TableSignalement = "IssueReports";
+    o.TableImage = "IssueReportImages";
+});
 builder.Services.Configure<PowerAutomateOptions>(builder.Configuration.GetSection("PowerAutomate"));
 builder.Services.Configure<TdxOptions>(builder.Configuration.GetSection("Tdx"));
 builder.Services.AddHttpClient<IFreshdeskService, FreshdeskService>();

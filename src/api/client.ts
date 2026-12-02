@@ -1,7 +1,7 @@
 // TODO Phase 0/5: on IIS, /api is same-origin (see web.config's reverse-proxy rule), so this should
 // stay empty/relative in production. VITE_API_BASE_URL lets local dev point at a directly-running
 // backend instead.
-import { noteError } from '../issues/context';
+import { noterErreur } from '../signalements/contexte';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -65,13 +65,13 @@ export function createApiClient() {
     } catch (err) {
       // A network-level failure (NTLM connection dropped, server restarting…) surfaces as the
       // browser's opaque "Failed to fetch" — say something a person can act on instead.
-      noteError({ method, url: path, status: null, message: err instanceof Error ? err.message : String(err) });
+      noterErreur({ method, url: path, message: err instanceof Error ? err.message : String(err) });
       throw new ApiError(0, 'Connexion au serveur interrompue — réessayez dans un instant.');
     }
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
-      noteError({ method, url: path, status: response.status, message: text || response.statusText });
+      noterErreur({ method, url: path, status: response.status, message: text || response.statusText });
       throw new ApiError(response.status, readableError(text, response.status));
     }
 

@@ -1,7 +1,7 @@
 import './App.css';
 import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { WizardProvider, useWizard } from './context/WizardContext';
 import { Header } from './components/Header';
@@ -30,9 +30,8 @@ import { D365ApproversAdminPage } from './admin/D365ApproversAdminPage';
 import { D365ApprovalsListPage } from './admin/D365ApprovalsListPage';
 import { D365ApprovalFormPage } from './admin/D365ApprovalFormPage';
 import { BatchOnboardingPage } from './pages/BatchOnboardingPage';
-import { IssuesAdminPage } from './issues/IssuesAdminPage';
-import { IssueReporterProvider, ReportIssueButton, useIssueReporter } from './issues/IssueReporter';
-import { setScreen } from './issues/context';
+import { ReportIssueButton } from './components/ReportIssueButton';
+import { EcranSignalements, definirEcran, useNombreOuverts } from './signalements';
 import type { MeDto } from './api/types';
 
 const ONBOARDING_STEP_COMPONENTS = [
@@ -50,13 +49,8 @@ const OFFBOARDING_STEP_COMPONENTS = [Step1Employee, Step2Cessation, Step3Departm
 const queryClient = new QueryClient();
 
 function AdminLayout({ title, me, children }: { title: string; me: MeDto; children: ReactNode }) {
-  const api = useApi();
-  const { data: openIssues } = useQuery({
-    queryKey: ['issues', 'open-count'],
-    queryFn: () => api.issues.openCount(),
-    enabled: me.isAppAdmin,
-    refetchInterval: 60_000,
-  });
+  // Signalements à corriger (nouveaux + en cours) : la pastille du lien « Signalements » (module, relu chaque minute).
+  const openIssues = useNombreOuverts(me.isAppAdmin);
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -86,7 +80,7 @@ function AdminLayout({ title, me, children }: { title: string; me: MeDto; childr
           {me.isAppAdmin && (
             <Link to="/admin/issues">
               Signalements
-              {!!openIssues?.count && <span className="nav-count">{openIssues.count}</span>}
+              {openIssues > 0 && <span className="sig-nav-count">{openIssues}</span>}
             </Link>
           )}
           <ReportIssueButton compact />
@@ -136,9 +130,27 @@ function D365ApprovalsSectionGuard({ me, children }: { me: MeDto; children: Reac
   return <>{children}</>;
 }
 
+/** L'écran de l'équipe (module Signalements). « /admin/issues?issue=12 » l'ouvre sur ce signalement ; le numéro choisi
+ *  reste dans l'adresse. */
 function IssuesAdminRoute() {
-  const open = useIssueReporter();
-  return <IssuesAdminPage onEdit={(issue) => open(issue)} />;
+  const [params, setParams] = useSearchParams();
+  const id = Number(params.get('issue')) || null;
+  return (
+    <div className="sig-page">
+      <EcranSignalements idInitial={id} onSelection={(n) => setParams({ issue: String(n) }, { replace: true })} />
+    </div>
+  );
+}
+
+/** Ce que « Signaler un problème » envoie comme écran : le formulaire se décrit lui-même (WizardBody) ; les autres
+ *  routes sont nommées ici. */
+function EcranCourant() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname.startsWith('/admin/')) definirEcran({ view: `Administration › ${pathname.replace('/admin/', '')}` });
+    else if (pathname.startsWith('/lot')) definirEcran({ view: 'Embauche / Réactivation en lot' });
+  }, [pathname]);
+  return null;
 }
 
 function WizardBody() {
@@ -146,7 +158,7 @@ function WizardBody() {
 
   // The "Signaler un problème" report records which screen the user was on.
   useEffect(() => {
-    setScreen(`Formulaire › ${steps[currentStep]?.titre ?? ''} (${request.typeDemande || 'type de demande non choisi'})`);
+    definirEcran({ view: `Formulaire › ${steps[currentStep]?.titre ?? ''} (${request.typeDemande || 'type de demande non choisi'})` });
   }, [steps, currentStep, request.typeDemande]);
 
   const components =
@@ -195,7 +207,7 @@ function AuthenticatedApp() {
 
   return (
     <BrowserRouter>
-      <IssueReporterProvider>
+      <EcranCourant />
       <Routes>
         <Route
           path="/admin/d365-roles"
@@ -293,7 +305,6 @@ function AuthenticatedApp() {
           }
         />
       </Routes>
-      </IssueReporterProvider>
     </BrowserRouter>
   );
 }

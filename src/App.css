@@ -1622,3 +1622,47 @@ input[type="text"] {
   outline: 2px solid var(--tremblant-red);
   outline-offset: 3px;
 }
+
+/* ---------- « Signaler un problème » : module Signalements (src/signalements, copie — classes sig-* et variables
+   --sig-* ; on ne redéfinit ici que les couleurs, pour suivre le thème de Cycle Emploi) ---------- */
+:root {
+  --sig-brand: var(--tremblant-red);
+  --sig-brand-dark: var(--tremblant-red-dark);
+  --sig-text: var(--ink);
+  --sig-muted: var(--muted);
+  --sig-border: var(--border);
+  --sig-surface: var(--bg-card);
+  --sig-surface-2: var(--bg-page);
+  --sig-selected: var(--tremblant-red-light);
+  /* Barre du haut claire : le bouton a l'allure des boutons secondaires de l'application. */
+  --sig-topbtn-fg: var(--ink);
+  --sig-topbtn-bd: var(--border);
+  --sig-topbtn-bg: var(--bg-card);
+  --sig-topbtn-hover: var(--bg-page);
+}
+.app-header .sig-report-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+/* Barre de l'Administration (plusieurs liens) : le drapeau seul, comme avant ; le nombre reste sur le bouton orange. */
+.sig-report-btn.sig-compact .sig-report-label {
+  display: none;
+}
+.sig-report-btn.sig-compact.attente .sig-count {
+  display: inline-block;
+}
+/* Écran de l'équipe (/admin/issues) : toute la largeur, et la hauteur de la fenêtre sous la barre d'Administration (qui
+   passe sur deux lignes selon la largeur) — les listes défilent à l'intérieur, jamais la page. */
+.app-shell:has(.sig-page) {
+  height: 100vh;
+}
+.app-shell:has(.sig-page) > .app-body {
+  min-height: 0;
+}
+.sig-page {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  --sig-admin-hauteur: 100%;
+}

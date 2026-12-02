@@ -6,7 +6,7 @@ import { CalendarIcon, UserIcon } from './icons';
 import { formatDateFr } from '../utils/formatDate';
 import tremblantLogo from '../assets/logo-tremblant.png';
 import { TYPE_DEMANDE_TERMINAISON } from '../types';
-import { ReportIssueButton } from '../issues/IssueReporter';
+import { ReportIssueButton } from './ReportIssueButton';
 
 export function Header() {
   const { request } = useWizard();

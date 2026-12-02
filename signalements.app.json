@@ -1,0 +1,11 @@
+{
+  "_comment": "Module Signalements (D:\\Github\\Signalements) copié dans Cycle Emploi par outils\\Sync-Signalements.ps1 -App <ce dépôt>. Ne pas modifier les copies : changer le module puis relancer la synchro. Tables au pluriel (IssueReports, IssueReportImages) gardées telles quelles ; l'API reçoit les mêmes noms dans Program.cs. Les entités EF IssueReport* restent mappées (migrations) mais ne servent plus.",
+  "nom": "CycleEmploi",
+  "web": "src/signalements",
+  "api": "backend/Api/Signalements",
+  "sql": "database/signalements",
+  "namespace": "TremblantLifecycle.Api.Signalements",
+  "spa": ["."],
+  "adaptateur": "backend/Api/Services/CycleSignalementsHote.cs",
+  "base": { "tables": { "IssueReport": "IssueReports", "IssueReportImage": "IssueReportImages" } }
+}

@@ -34,6 +34,11 @@ public class AppDbContext : DbContext
     public DbSet<D365Viewer> D365Viewers => Set<D365Viewer>();
     public DbSet<D365AccessApproval> D365AccessApprovals => Set<D365AccessApproval>();
     public DbSet<D365AccessApprovalRole> D365AccessApprovalRoles => Set<D365AccessApprovalRole>();
+    // Signalements : lus et écrits par le module partagé (backend/Api/Signalements, ADO.NET), plus par EF. Les entités
+    // restent mappées EXPRÈS : elles sont dans les migrations (AddIssueReports, AddIssueReportMessage) et dans
+    // AppDbContextModelSnapshot ; les retirer ferait générer à la prochaine « dotnet ef migrations add » un DropTable
+    // de ces tables. Les colonnes et la table ajoutées par le module (database/signalements) ne sont pas dans le modèle :
+    // EF les ignore. Ne pas ajouter de migration pour elles.
     public DbSet<IssueReport> IssueReports => Set<IssueReport>();
     public DbSet<IssueReportImage> IssueReportImages => Set<IssueReportImage>();
     public DbSet<IssueReportMessage> IssueReportMessages => Set<IssueReportMessage>();

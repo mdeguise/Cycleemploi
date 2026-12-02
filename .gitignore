@@ -38,4 +38,4 @@ backend/Api/publish-out/
 *.sw?
 
 # Signalements téléchargés par tools/signalements.ps1 (captures, documents)
-signalements/
+/signalements/
