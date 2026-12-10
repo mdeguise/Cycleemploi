@@ -2,7 +2,7 @@ import { useWizard } from '../context/WizardContext';
 import { FileTextIcon } from './icons';
 import { formatDateFr } from '../utils/formatDate';
 import { TYPE_DEMANDE_TERMINAISON } from '../types';
-import staffPhoto from '../assets/staff2.png';
+import staffPhoto from '../assets/staff2.jpg';
 
 export function SummarySidebar() {
   const { request, currentStep, stepCount } = useWizard();
@@ -41,7 +41,7 @@ export function SummarySidebar() {
           <div className="summary-row__label">Demandé par</div>
           <div className="summary-row__value">{request.demandePar}</div>
         </div>
-        <div className="summary-row" style={{ marginBottom: 0 }}>
+        <div className="summary-row summary-row--progres" style={{ marginBottom: 0 }}>
           <div className="summary-row__label">Progression</div>
           <div className="summary-row__value">
             {currentStep + 1} / {stepCount} étapes

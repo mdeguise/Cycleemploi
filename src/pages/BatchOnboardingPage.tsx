@@ -25,6 +25,8 @@ import { PosteRetourPicker } from '../components/PosteRetourPicker';
 import { CcPicker } from '../components/CcPicker';
 import { AdAccountDelayNotice } from '../components/AdAccountDelayNotice';
 import type { CcPerson } from '../types';
+import { useApparence } from '../utils/apparence';
+import { ApparenceSwitch } from '../components/ApparenceSwitch';
 
 function initials(prenom: string, nom: string) {
   return `${prenom[0] ?? ''}${nom[0] ?? ''}`.toUpperCase();
@@ -434,6 +436,7 @@ function D365RowFields({
 }
 
 export function BatchOnboardingPage() {
+  const apparence = useApparence();
   const api = useApi();
   const navigate = useNavigate();
   // Same query key AuthenticatedApp/Header already loaded, so this reads from cache rather than
@@ -617,13 +620,14 @@ export function BatchOnboardingPage() {
   const hasResults = Object.keys(results).length > 0;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-look={apparence}>
       <header className="app-header">
         <div className="app-header__brand">
           <img src={tremblantLogo} alt="Tremblant" className="app-header__logo" />
           <h1 className="app-header__title">Embauche / Réactivation en lot</h1>
         </div>
         <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <ApparenceSwitch />
           <ReportIssueButton />
           <Link to="/" className="btn btn-secondary" style={{ textDecoration: 'none' }}>
             Retour au formulaire standard

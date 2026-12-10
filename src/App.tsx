@@ -1,4 +1,7 @@
 import './App.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import './apparence.css';
+import { useApparence } from './utils/apparence';
 import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, useLocation, useSearchParams } from 'react-router-dom';
@@ -154,19 +157,21 @@ function EcranCourant() {
 }
 
 function WizardBody() {
+  const apparence = useApparence();
   const { currentStep, request, steps } = useWizard();
 
   // The "Signaler un problème" report records which screen the user was on.
   useEffect(() => {
-    definirEcran({ view: `Formulaire › ${steps[currentStep]?.titre ?? ''} (${request.typeDemande || 'type de demande non choisi'})` });
-  }, [steps, currentStep, request.typeDemande]);
+    const version = apparence === 'amelioree' ? ' [version améliorée]' : ''; // a report says which screen was seen
+    definirEcran({ view: `Formulaire › ${steps[currentStep]?.titre ?? ''} (${request.typeDemande || 'type de demande non choisi'})${version}` });
+  }, [steps, currentStep, request.typeDemande, apparence]);
 
   const components =
     request.typeDemande === TYPE_DEMANDE_TERMINAISON ? OFFBOARDING_STEP_COMPONENTS : ONBOARDING_STEP_COMPONENTS;
   const StepComponent = components[currentStep] ?? components[0];
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-look={apparence}>
       <Header />
       <main className="app-body">
         <StepNav />

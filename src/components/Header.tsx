@@ -7,6 +7,7 @@ import { formatDateFr } from '../utils/formatDate';
 import tremblantLogo from '../assets/logo-tremblant.png';
 import { TYPE_DEMANDE_TERMINAISON } from '../types';
 import { ReportIssueButton } from './ReportIssueButton';
+import { ApparenceSwitch } from './ApparenceSwitch';
 
 export function Header() {
   const { request } = useWizard();
@@ -27,6 +28,9 @@ export function Header() {
         <img src={tremblantLogo} alt="Tremblant" className="app-header__logo" />
         <h1 className="app-header__title">Embauche, réactivation et avis d'arrêt de travail</h1>
       </div>
+
+      {/* Outside the meta block, which narrow screens hide. */}
+      <ApparenceSwitch />
 
       <div className="app-header__meta">
         <div className="meta-block">

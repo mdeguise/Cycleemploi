@@ -12,6 +12,8 @@ import { TYPE_DEMANDE_TERMINAISON, type EmployeeSelectionInfo, type EmployeeSnap
 import { useEmployeeSearch } from '../hooks/useEmployeeSearch';
 import type { EmployeeDto } from '../api/types';
 import { pressable } from '../utils/a11y';
+import { useApparence } from '../utils/apparence';
+import { TrajetDemande } from '../components/TrajetDemande';
 
 function initials(prenom: string, nom: string) {
   return `${prenom[0] ?? ''}${nom[0] ?? ''}`.toUpperCase();
@@ -41,6 +43,7 @@ export function Step1Employee() {
   const isTermination = request.typeDemande === TYPE_DEMANDE_TERMINAISON;
   const isReactivation = request.typeDemande === 'Réactivation';
   const [query, setQuery] = useState('');
+  const amelioree = useApparence() === 'amelioree';
 
   const { data: results = [], isFetching } = useEmployeeSearch(query, isReactivation);
 
@@ -85,6 +88,7 @@ export function Step1Employee() {
 
   return (
     <div className="step-panel">
+      {!amelioree && (
       <div className="step-panel__header">
         <span className="step-panel__icon">
           <UserIcon style={{ width: 22, height: 22 }} />
@@ -98,13 +102,14 @@ export function Step1Employee() {
           </div>
         </div>
       </div>
+      )}
 
       <div className={`type-demande-section${request.typeDemande ? '' : ' type-demande-section--unanswered'}`}>
         <Field
           label={
             <span className="type-demande-section__label">
-              <span className="type-demande-section__badge">1</span>
-              Commencez ici — Type de demande
+              {!amelioree && <span className="type-demande-section__badge">1</span>}
+              {amelioree ? 'Quelle demande voulez-vous faire?' : 'Commencez ici — Type de demande'}
             </span>
           }
           required
@@ -121,7 +126,9 @@ export function Step1Employee() {
             <span>
               <div className="type-demande-option__title">Nouvelle embauche</div>
               <div className="type-demande-option__desc">
-                Cette personne n'a jamais occupé un emploi ou est terminée ou n'a aucun dossier actif à Tremblant
+                {amelioree
+                  ? 'Première fois à Tremblant, ou aucun dossier actif'
+                  : "Cette personne n'a jamais occupé un emploi ou est terminée ou n'a aucun dossier actif à Tremblant"}
               </div>
             </span>
           </button>
@@ -136,7 +143,9 @@ export function Step1Employee() {
             <span>
               <div className="type-demande-option__title">Réactivation / Changement de poste</div>
               <div className="type-demande-option__desc">
-                Cette personne revient après une mise à pied ou une absence prolongée
+                {amelioree
+                  ? 'Retour après une mise à pied ou une absence'
+                  : 'Cette personne revient après une mise à pied ou une absence prolongée'}
               </div>
             </span>
           </button>
@@ -149,11 +158,13 @@ export function Step1Employee() {
             <span>
               <div className="type-demande-option__title">Avis d'arrêt de travail</div>
               <div className="type-demande-option__desc">
-                Cette personne quitte l'entreprise, débute en arrêt de travail prolongé ou elle est mise à pied pour
-                fin de saison
+                {amelioree
+                  ? 'Départ, arrêt prolongé ou fin de saison'
+                  : "Cette personne quitte l'entreprise, débute en arrêt de travail prolongé ou elle est mise à pied pour fin de saison"}
               </div>
             </span>
           </button>
+          {!amelioree && (
           <button type="button" className="type-demande-option" onClick={() => navigate('/lot')}>
             <span className="type-demande-option__radio">
               <ChevronRightIcon style={{ width: 11, height: 11, color: 'var(--muted)' }} />
@@ -163,11 +174,22 @@ export function Step1Employee() {
               <div className="type-demande-option__desc">Soumettre plusieurs embauches / réactivations, chacune avec ses propres valeurs</div>
             </span>
           </button>
+          )}
           </div>
         </Field>
       </div>
 
-      {!isTermination && (
+      {amelioree && (
+        <>
+          <p className="lot-lien">
+            Plusieurs personnes à la fois?{' '}
+            <button type="button" onClick={() => navigate('/lot')}>Faire une embauche en lot</button>
+          </p>
+          <h2 className="question">Pour qui?</h2>
+        </>
+      )}
+
+      {!amelioree && !isTermination && (
         <div className="workday-notice">
           <InfoIcon className="workday-notice__icon" />
           <ul>
@@ -186,7 +208,7 @@ export function Step1Employee() {
         </div>
       )}
 
-      {!isTermination && <AdAccountDelayNotice />}
+      {!amelioree && !isTermination && <AdAccountDelayNotice />}
 
       {isTermination ? (
         <>
@@ -322,6 +344,26 @@ export function Step1Employee() {
             </div>
           )}
 
+          {amelioree && (
+            <>
+              <details className="aide-liste">
+                <summary>La personne n'apparaît pas dans la liste?</summary>
+                <ul>
+                  <li>
+                    Seuls les employés actifs dans Workday apparaissent. Une mise à pied de fin de saison reste active,
+                    un départ ne l'est plus.
+                  </li>
+                  <li>
+                    Si elle manque, elle n'est pas encore activée : remettez la date d'embauche et le premier jour à
+                    votre recruteur.
+                  </li>
+                  <li>Une fois activée, revenez faire la demande.</li>
+                </ul>
+              </details>
+              <h2 className="question">Quand?</h2>
+            </>
+          )}
+
           <div className="field-grid field-grid--2">
             <Field label="Date du premier jour de travail" required valid={Boolean(e.dateEntreePrevue)}>
               <DateInput value={e.dateEntreePrevue} onChange={(dateEntreePrevue) => update({ dateEntreePrevue })} />
@@ -348,6 +390,7 @@ export function Step1Employee() {
               />
             </Field>
           )}
+          {amelioree && <TrajetDemande premierJour={e.dateEntreePrevue} reactivation={isReactivation} />}
         </>
       )}
 

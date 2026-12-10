@@ -24,6 +24,8 @@ export function StepNav() {
           <button key={step.key} type="button" className={className} onClick={() => goToStep(index)}>
             <span className="step-nav__icon">{isDone ? <CheckIcon style={{ width: 16, height: 16 }} /> : step.numero}</span>
             <span>
+              {/* Shown only by the improved version on narrow screens, where the other steps are hidden. */}
+              <div className="step-nav__compte">Étape {index + 1} de {steps.length}</div>
               <div className="step-nav__title">{step.titre}</div>
               <div className="step-nav__subtitle">{step.sousTitre}</div>
             </span>
