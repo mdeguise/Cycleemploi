@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 /**
  * Ce qu'un signalement porte sans que la personne ait à le dire : écran, version déployée, navigateur, dernières
  * erreurs d'API. La personne décrit ce qu'elle voit ; ces faits rendent souvent le problème reproductible du premier coup.

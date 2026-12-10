@@ -1,10 +1,10 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useRef, useState } from 'react';
 import { apiSignalements, type Moi, type Signalement } from './api';
 import { useDonnees } from './donnees';
 import { FenetreSignalement } from './FenetreSignalement';
 import type { RenduClavier } from './FilEchange';
-import { issueDansUrl, waitingForMe } from './regles';
+import { analyseAApprouver, issueDansUrl, waitingForMe } from './regles';
 import './signalements.css';
 
 /** Qui est connecté (admin des signalements ?). Lu une fois, gardé en cache. */
@@ -44,6 +44,14 @@ export function BoutonSignaler({ routeLabel, roles, clavier, lienProfond = true,
   const moi = useMoi(lienProfond && issueDansUrl !== null);
   const attente = waitingForMe(mes.data);
   const n = attente.length;
+  // « (1 analyse à approuver, 3 à confirmer, 1 question) » : analyses d'impact à approuver (option), correctifs livrés à
+  // confirmer, questions de l'équipe.
+  const aApprouver = attente.filter(analyseAApprouver).length;
+  const aConfirmer = attente.filter((s) => !analyseAApprouver(s) && s.status === 'A_VALIDER').length;
+  const questions = n - aApprouver - aConfirmer;
+  const detail = [aApprouver > 0 && `${aApprouver} analyse${aApprouver > 1 ? 's' : ''} à approuver`, aConfirmer > 0 && `${aConfirmer} à confirmer`,
+    questions > 0 && `${questions} question${questions > 1 ? 's' : ''}`].filter(Boolean).join(', ');
+  const raison = (s: Signalement) => (analyseAApprouver(s) ? ' : analyse d’impact à approuver' : s.status === 'A_VALIDER' ? ' : correctif à confirmer' : ' : question de l’équipe');
 
   const lienTraite = useRef(false);
   useEffect(() => {
@@ -63,9 +71,9 @@ export function BoutonSignaler({ routeLabel, roles, clavier, lienProfond = true,
         <button type="button" className={`sig-report-btn attente${className ? ` ${className}` : ''}`}
           onClick={() => setMesSur(attente[0].issueId)}
           aria-label={`${n} signalement${n > 1 ? 's attendent' : ' attend'} votre réponse`}
-          title={attente.map((s) => `#${s.issueId} « ${s.title} »${s.status === 'A_VALIDER' ? ' : correctif à confirmer' : ' : question de l’équipe'}`).join('\n')}>
+          title={attente.map((s) => `#${s.issueId} « ${s.title} »${raison(s)}`).join('\n')}>
           <span aria-hidden>⚑</span><span className="sig-count" aria-hidden>{n}</span>
-          <span className="sig-report-label">{n} signalement{n > 1 ? 's attendent' : ' attend'} votre réponse</span>
+          <span className="sig-report-label">{n} signalement{n > 1 ? 's attendent' : ' attend'} votre réponse ({detail})</span>
         </button>
       )}
       <button type="button" className={`sig-report-btn${className ? ` ${className}` : ''}`} onClick={() => setOuvert('nouveau')}

@@ -1,19 +1,19 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { apiSignalements, messageErreur, type Signalement, type StatutSignalement, type TypeSignalement } from './api';
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+import { useEffect, useRef, useState } from 'react';
+import { apiSignalements, messageErreur, type Moi, type Personne, type Signalement, type StatutSignalement, type TypeSignalement } from './api';
+import { ChoixPersonnes, CoDemandeurs } from './CoDemandeurs';
 import { config } from './config';
 import { decrireEcran, instantane, referenceCourante } from './contexte';
 import { useDialogue } from './Dialogue';
 import { rafraichir, useDonnees, useEnvoi } from './donnees';
 import { FilEchange, type RenduClavier } from './FilEchange';
-import { LIBELLE_STATUT, dateHeure, estOuvert, lireDataUrl, repliedSince, taille, turnOf, waitingForMe } from './regles';
+import { AnalyseDemandeur } from './AnalyseImpact';
+import { LIBELLE_STATUT, LIBELLE_TYPE, LIMITES, mo, analyseAApprouver, dateHeure, estOuvert, lireDataUrl, repliedSince, statutDemandeur, taille, turnOf, waitingForMe } from './regles';
 import './signalements.css';
 
 const MAX_CAPTURES = 4;
-// Mêmes limites que le serveur : 3 documents de 5 Mo, 15 Mo de pièces jointes au total.
+// 3 documents au plus ; leurs tailles viennent du serveur (moi.limites).
 const MAX_DOCS = 3;
-const MAX_OCTETS_DOC = 5 * 1024 * 1024;
-const MAX_TOTAL = 15 * 1024 * 1024;
 /** Un fichier sans point (rapport d'Apropos) est aussi accepté ; le serveur reconnaît son contenu. */
 const EXT_DOC = /^[^.]+$|\.(pdf|docx?|xlsx?|txt)$/i;
 /** Au-delà, une capture passe en JPEG : le texte reste lisible et l'envoi léger. */
@@ -32,6 +32,14 @@ const TYPES: { code: TypeSignalement; libelle: string; aide: string }[] = [
 
 export function PastilleStatut({ statut }: { statut: StatutSignalement }) {
   return <span className={`sig-badge s-${statut}`}>{LIBELLE_STATUT[statut]}</span>;
+}
+
+const CLASSE_DEMANDEUR = { 'À vous': 'sig-tour-vous', 'Chez l’équipe': 'sig-tour-equipe', 'Réglé': 's-FIXED', 'Fermé': 's-REJECTED' } as const;
+
+/** Le statut tel que le lit la personne qui a signalé : À vous, Chez l'équipe, Réglé ou Fermé. */
+export function PastilleDemandeur({ s }: { s: Signalement }) {
+  const libelle = statutDemandeur(s);
+  return <span className={`sig-badge ${CLASSE_DEMANDEUR[libelle]}`}>{libelle}</span>;
 }
 
 /**
@@ -64,6 +72,9 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
   const [attendu, setAttendu] = useState(modifier?.expected ?? '');
   const [captures, setCaptures] = useState<string[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [coDemandeurs, setCoDemandeurs] = useState<Personne[]>([]);
+  const moi = useDonnees<Moi>('issues:moi', apiSignalements.moi);
+  const limites = moi.data?.limites ?? LIMITES;
   const [depot, setDepot] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoye, setEnvoye] = useState<Signalement | null>(null);
@@ -99,7 +110,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
     let probleme: string | null = null;
     for (const f of fichiers) {
       if (!EXT_DOC.test(f.name)) { probleme = `« ${f.name} » : documents acceptés = PDF, Word (.doc, .docx), Excel (.xls, .xlsx) et texte (.txt).`; continue; }
-      if (f.size > MAX_OCTETS_DOC) { probleme = `« ${f.name} » dépasse 5 Mo (${taille(f.size)}).`; continue; }
+      if (f.size > limites.document) { probleme = `« ${f.name} » dépasse ${mo(limites.document)} (${taille(f.size)}).`; continue; }
       if (f.size === 0) { probleme = `« ${f.name} » est vide.`; continue; }
       try { ajoutes.push({ nom: f.name, taille: f.size, dataUrl: await lireDataUrl(f) }); } catch { probleme = `« ${f.name} » est illisible.`; }
     }
@@ -149,6 +160,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
       type, title: titre.trim(), description: description.trim(), expected: attendu.trim() || null,
       app: cfg.app ?? null, screen: ecran, reference, context: JSON.stringify(contexte, null, 2),
       captures: captures.map((dataUrl) => ({ dataUrl })), files: docs.map((d) => ({ fileName: d.nom, dataUrl: d.dataUrl })),
+      coRequesters: coDemandeurs.map((p) => p.sam),
     });
   }, (s) => { setEnvoye(s); setVue('sent'); rafraichir('issues'); });
 
@@ -156,7 +168,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
     if (!titre.trim() || !description.trim()) { setErreur('Un titre et une description sont nécessaires.'); return; }
     const gardes = edition ? edition.files.filter((f) => gardeDocs.includes(f.fileId)).reduce((s, f) => s + f.size, 0) : 0;
     const total = gardes + captures.reduce((s, c) => s + octets(c), 0) + docs.reduce((s, d) => s + d.taille, 0);
-    if (total > MAX_TOTAL) { setErreur(`Les pièces jointes font ${taille(total)} : le maximum est de 15 Mo au total. Retirez-en une.`); return; }
+    if (total > limites.total) { setErreur(`Les pièces jointes font ${taille(total)} : le maximum est de ${mo(limites.total)} au total. Retirez-en une.`); return; }
     setErreur(null);
     void envoi.lancer();
   }
@@ -179,7 +191,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
           <button type="button" className="sig-btn sec sig-right" onClick={onClose}>Fermer</button>
         </div>
 
-        <div className="sig-modal-b">
+        <div className={`sig-modal-b${vue === 'mine' ? ' deux' : ''}`}>
           {vue === 'sent' && envoye && (
             <div className="sig-ok" role="status">
               {edition
@@ -187,19 +199,12 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
                 : <>Merci. Votre signalement porte le <strong>numéro {envoye.issueId}</strong>. L’équipe en est avisée. Vous pouvez suivre son statut et lire les réponses depuis ce même bouton, sous « Mes signalements ».</>}
             </div>
           )}
-          {vue === 'mine' && (
-            <>
-              <div className="sig-mine-top">
-                <button type="button" className="sig-btn" onClick={() => { setEdition(null); setVue('form'); }}>+ Nouveau signalement</button>
-              </div>
-              <MesSignalements ouvert={ouvrirMesSignalements ?? null} onModifier={commencerModification} clavier={clavier} />
-            </>
-          )}
+          {vue === 'mine' && <MesSignalements ouvert={ouvrirMesSignalements ?? null} onModifier={commencerModification} clavier={clavier} />}
           {vue === 'form' && (
             <div className="sig-form">
               {erreurAffichee && <div className="sig-err" role="alert">{erreurAffichee}</div>}
               {edition && (
-                <div className="sig-muted">Vous modifiez le signalement #{edition.issueId} ({LIBELLE_STATUT[edition.status]}). Son statut ne change pas ; l’équipe est avisée.
+                <div className="sig-muted">Vous modifiez le signalement #{edition.issueId} ({moi.data?.admin ? LIBELLE_STATUT[edition.status] : statutDemandeur(edition)}). Son statut ne change pas ; l’équipe est avisée.
                   Vous pouvez ajouter des images, des documents et des précisions. L’écran et le contexte captés au départ ne changent pas.</div>
               )}
               <div className="sig-types" role="radiogroup" aria-label="Type de signalement">
@@ -263,7 +268,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
                       onChange={(e) => { if (e.target.files) void ajouterImages(Array.from(e.target.files)); e.target.value = ''; }} />
                   </div>
                   <div>
-                    <span className="sig-label">Documents <span className="sig-muted">(facultatif : PDF, Word, Excel ou texte — {MAX_DOCS} au plus, 5 Mo chacun)</span></span>
+                    <span className="sig-label">Documents <span className="sig-muted">(facultatif : PDF, Word, Excel ou texte — {MAX_DOCS} au plus, {mo(limites.document)} chacun)</span></span>
                     <div className={`sig-docs${depot ? ' depot' : ''}`}
                       onDragOver={(e) => { e.preventDefault(); setDepot(true); }} onDragLeave={() => setDepot(false)}
                       onDrop={(e) => { e.preventDefault(); setDepot(false); void ajouterDocs(Array.from(e.dataTransfer.files)); }}>
@@ -292,6 +297,13 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
                 </div>
               )}
 
+              {!edition && moi.data?.coDemandeurs && !clavier && (
+                <div>
+                  <span className="sig-label">Co-demandeur(s) <span className="sig-muted">(facultatif : mêmes courriels, voient l’échange et peuvent répondre)</span></span>
+                  <ChoixPersonnes choisies={coDemandeurs} onChange={setCoDemandeurs} />
+                </div>
+              )}
+
               {!edition && (
                 <div className="sig-context">
                   <button type="button" className="sig-link" onClick={() => setVoirContexte((v) => !v)} aria-expanded={voirContexte}>
@@ -316,7 +328,7 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
           ) : (
             <>
               <button type="button" className="sig-btn sec" onClick={() => setVue(vue === 'mine' ? 'form' : 'mine')}>
-                {vue === 'mine' ? (edition ? 'Retour à la correction' : 'Nouveau signalement') : (
+                {vue === 'mine' ? (edition ? 'Retour à la correction' : '+ Nouveau signalement') : (
                   <>Mes signalements{enAttente > 0 && <span className="sig-count" title={`${enAttente} en attente de votre réponse`}>{enAttente}</span>}</>
                 )}
               </button>
@@ -336,10 +348,10 @@ export function FenetreSignalement({ onClose, modifier, ouvrirMesSignalements, r
 
 /** Ce qui a été signalé au départ (texte, captures, documents), affiché avec l'échange — à hauteur limitée pour que la
  * zone de réponse reste à l'écran. */
-export function Original({ s }: { s: Signalement }) {
+export function Original({ s, mien = true }: { s: Signalement; mien?: boolean }) {
   return (
     <div className="sig-original">
-      <div className="sig-original-h">Votre signalement d’origine <span className="sig-muted">— {dateHeure(s.createdUtc)}{s.screen ? ` · écran : ${s.screen}` : ''}</span></div>
+      <div className="sig-original-h">{mien ? 'Votre signalement d’origine' : `Signalement d’origine de ${s.createdByName ?? s.createdBySam}`} <span className="sig-muted">— {dateHeure(s.createdUtc)}{s.screen ? ` · écran : ${s.screen}` : ''}</span></div>
       <div className="sig-prewrap">{s.description}</div>
       {s.expected && <><div className="sig-original-sub">Ce qui était attendu</div><div className="sig-prewrap">{s.expected}</div></>}
       {s.images.length > 0 && (
@@ -363,88 +375,120 @@ export function Original({ s }: { s: Signalement }) {
   );
 }
 
-/** Les signalements de la personne : à qui le tour (les siens en haut), statut, résolution, échange, correction. */
+/** Les signalements de la personne (et ceux où elle est co-demandeur) : la liste à gauche, les siens à traiter en haut ;
+ * à droite le dossier dans l'ordre des événements, les actions après le dernier. Après une réponse, le suivant qui
+ * attend la personne s'ouvre de lui-même. */
 function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | null; onModifier: (s: Signalement) => void; clavier?: RenduClavier }) {
   const q = useDonnees<Signalement[]>('issues:mine', apiSignalements.mes);
-  const [fil, setFil] = useState<number | null>(ouvert);
-  // Ouvert depuis un lien : le signalement visé est déplié et amené à l'écran.
-  useEffect(() => {
-    if (ouvert && q.data) document.getElementById(`sig-mine-${ouvert}`)?.scrollIntoView({ block: 'nearest' });
-  }, [ouvert, q.data]);
-  if (q.isLoading) return <p className="sig-muted">Chargement…</p>;
-  if (q.isError) return <div className="sig-err" role="alert">{messageErreur(q.error)}</div>;
-  if (ouvert && q.data && !q.data.some((s) => s.issueId === ouvert))
-    return <p className="sig-muted">Le signalement #{ouvert} n’est pas parmi les vôtres : seule la personne qui l’a fait et les administrateurs peuvent l’ouvrir.</p>;
+  const moi = useDonnees<Moi>('issues:moi', apiSignalements.moi);
+  const [choisi, setChoisi] = useState<number | null>(ouvert);
+  const [avis, setAvis] = useState<string | null>(null);
   const ordre = (s: Signalement) => (turnOf(s) === 'vous' ? 0 : turnOf(s) === 'equipe' ? 1 : 2);
   const lignes = [...(q.data ?? [])].sort((a, b) => ordre(a) - ordre(b));
-  if (!lignes.length) return <p className="sig-muted">Vous n’avez encore rien signalé.</p>;
-  const aMoi = lignes.filter((s) => turnOf(s) === 'vous').length;
+  const premier = lignes[0]?.issueId ?? null;
+  useEffect(() => { if (choisi === null && premier !== null) setChoisi(premier); }, [choisi, premier]);
+  useEffect(() => {
+    if (choisi !== null) document.getElementById(`sig-mine-${choisi}`)?.scrollIntoView({ block: 'nearest' });
+  }, [choisi, q.isSuccess]);
+  if (q.isLoading) return <p className="sig-empty">Chargement…</p>;
+  if (q.isError) return <div className="sig-err" role="alert">{messageErreur(q.error)}</div>;
+  if (ouvert && q.data && !q.data.some((s) => s.issueId === ouvert))
+    return <p className="sig-empty">Le signalement #{ouvert} n’est pas parmi les vôtres : seules les personnes qui le suivent et les administrateurs peuvent l’ouvrir.</p>;
+  if (!lignes.length) return <p className="sig-empty">Vous n’avez encore rien signalé.</p>;
+  const aMoi = lignes.filter((s) => turnOf(s) === 'vous');
+  const s = lignes.find((x) => x.issueId === choisi) ?? lignes[0];
+  const sam = moi.data?.sam.toLowerCase();
+  const auteur = !!sam && s.createdBySam.toLowerCase() === sam;
+
+  function choisir(id: number) { setChoisi(id); setAvis(null); }
+  // La personne vient de répondre au signalement <id> qui l'attendait : ouvrir le suivant, dans l'ordre de la liste.
+  function suivant(id: number) {
+    const i = aMoi.findIndex((x) => x.issueId === id);
+    if (i < 0) return;
+    const prochain = aMoi[i + 1] ?? aMoi.find((x) => x.issueId !== id);
+    if (prochain) {
+      setChoisi(prochain.issueId);
+      setAvis(`Réponse au #${id} enregistrée. Voici le suivant (${aMoi.length - 1} à traiter).`);
+    } else setAvis(`Réponse au #${id} enregistrée. Plus rien n’attend votre réponse.`);
+  }
+
   return (
-    <div className="sig-table-wrap">
-      <p className="sig-muted" style={{ margin: '0 0 .4rem' }}>
-        {aMoi === 0 ? 'Rien n’attend votre réponse.' : `${aMoi} signalement(s) attendent votre réponse (en haut de la liste).`} Dès que vous répondez, le signalement passe « Chez l’équipe » : inutile de recommencer.
-      </p>
-      <table className="sig-table">
-        <thead><tr><th>No</th><th>Date</th><th>Titre</th><th>Statut</th><th>À qui le tour</th><th>Suivi</th><th></th></tr></thead>
-        <tbody>
-          {lignes.map((s) => {
-            const tour = turnOf(s);
-            return (
-              <Fragment key={s.issueId}>
-                <tr id={`sig-mine-${s.issueId}`} className={fil === s.issueId ? 'open' : ''}>
-                  <td>#{s.issueId}</td>
-                  <td className="sig-nowrap">{dateHeure(s.createdUtc)}</td>
-                  <td>{s.title}</td>
-                  <td><PastilleStatut statut={s.status} /></td>
-                  <td>{tour === 'vous'
-                    ? <span className="sig-badge sig-tour-vous">{s.status === 'A_VALIDER' ? 'À vous : à confirmer' : 'À vous : question'}</span>
-                    : tour === 'equipe' ? <span className="sig-badge sig-tour-equipe">{repliedSince(s) ? 'Chez l’équipe : réponse reçue' : 'Chez l’équipe'}</span> : ''}</td>
-                  <td className="sig-prewrap sig-muted">{s.resolution}</td>
-                  <td className="sig-nowrap">
-                    <button type="button" className={`sig-btn sec sm${tour === 'vous' ? ' reply' : ''}`} aria-expanded={fil === s.issueId}
-                      title="Ce qui s’est dit et décidé ; vous pouvez répondre ici" onClick={() => setFil(fil === s.issueId ? null : s.issueId)}>
-                      Échange{s.messageCount > 0 ? ` (${s.messageCount})` : ''}
-                    </button>
-                    {estOuvert(s.status) && !clavier && (
-                      <button type="button" className="sig-btn sec sm" style={{ marginLeft: '.35rem' }}
-                        title="Pas encore fermé : vous pouvez ajouter des images ou compléter le texte" onClick={() => onModifier(s)}>Modifier</button>
-                    )}
-                  </td>
-                </tr>
-                {fil === s.issueId && (
-                  <tr className="sig-thread-row"><td colSpan={7}>
-                    <Original s={s} />
-                    {s.status === 'A_VALIDER' && <ConfirmerCorrectif issueId={s.issueId} />}
-                    {repliedSince(s) && <p className="sig-muted">Votre réponse est enregistrée : c’est à l’équipe de la traiter.</p>}
-                    <FilEchange issueId={s.issueId} nomDemandeur={s.createdByName ?? s.createdBySam} compact clavier={clavier} />
-                  </td></tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="sig-mine">
+      <div className="sig-mine-list">
+        <p className="sig-muted sig-mine-note">
+          {aMoi.length === 0 ? 'Rien n’attend votre réponse.' : `${aMoi.length} signalement(s) attendent votre réponse (en haut).`} Dès que vous répondez, le signalement passe « Chez l’équipe ».
+        </p>
+        <ul className="sig-list">
+          {lignes.map((x) => (
+            <li key={x.issueId} id={`sig-mine-${x.issueId}`} className={x.issueId === s.issueId ? 'selected' : ''} onClick={() => choisir(x.issueId)}
+              role="button" tabIndex={0} aria-current={x.issueId === s.issueId ? 'true' : undefined}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(x.issueId); } }}>
+              <span className="sig-no">#{x.issueId}</span>
+              <span>
+                <span className="sig-item-title">{x.title}</span>
+                <span className="sig-muted">{dateHeure(x.createdUtc)} · {LIBELLE_TYPE[x.type]}</span>
+              </span>
+              <PastilleDemandeur s={x} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="sig-mine-detail" key={s.issueId}>
+        {avis && <div className="sig-ok" role="status">{avis}</div>}
+        <div className="sig-mine-h">
+          <h3>#{s.issueId} · {s.title}</h3>
+          <PastilleDemandeur s={s} />
+          {auteur && estOuvert(s.status) && !clavier && (
+            <button type="button" className="sig-btn sec sm sig-right" title="Pas encore fermé : vous pouvez ajouter des images ou compléter le texte"
+              onClick={() => onModifier(s)}>Modifier</button>
+          )}
+        </div>
+        {moi.data?.coDemandeurs && <CoDemandeurs key={s.issueId} s={s} modifiable={auteur && estOuvert(s.status) && !clavier} />}
+        <Original s={s} mien={auteur} />
+        <FilEchange issueId={s.issueId} signalement={s} nomDemandeur={s.createdByName ?? s.createdBySam} compact clavier={clavier}
+          montrerDernier={turnOf(s) === 'vous'} onEnvoye={() => suivant(s.issueId)}
+          actions={<>
+            {auteur && <AnalyseDemandeur s={s} />}
+            {s.status === 'A_VALIDER' && !analyseAApprouver(s) && <ConfirmerCorrectif issueId={s.issueId} clavier={clavier} onFait={() => suivant(s.issueId)} />}
+            {repliedSince(s) && turnOf(s) === 'equipe' && <p className="sig-muted">La réponse est enregistrée : c’est à l’équipe de la traiter.</p>}
+          </>} />
+      </div>
     </div>
   );
 }
 
-/** « C'est réglé » / « Ce n'est pas réglé » sur un correctif livré. « C'est réglé » ferme le signalement (Corrigé) ;
- * « Ce n'est pas réglé » le renvoie à l'équipe, avec ce qui ne va pas écrit dans l'échange. */
-export function ConfirmerCorrectif({ issueId }: { issueId: number }) {
-  const [pasRegle, setPasRegle] = useState(false);
-  const envoi = useEnvoi((regle: boolean) => apiSignalements.confirmer(issueId, regle), (_r, regle) => {
-    if (!regle) setPasRegle(true);
+/** « C'est réglé » / « Ce n'est pas réglé » sur un correctif livré. « C'est réglé » ferme le signalement ; « Ce n'est pas
+ * réglé » ouvre d'abord la zone de précision (PO Tool #137), puis renvoie le signalement à l'équipe avec ce texte. */
+export function ConfirmerCorrectif({ issueId, onFait, clavier }: { issueId: number; onFait?: () => void; clavier?: RenduClavier }) {
+  const [precision, setPrecision] = useState(false);
+  const [texte, setTexte] = useState('');
+  const envoi = useEnvoi((regle: boolean, commentaire?: string) => apiSignalements.confirmer(issueId, regle, commentaire), () => {
+    setPrecision(false); setTexte('');
     rafraichir('issues');
     rafraichir(`issue-thread:${issueId}`);
+    onFait?.();
   });
-  if (pasRegle)
-    return <div className="sig-confirm" role="status">C’est noté : le signalement retourne à l’équipe. Expliquez ce qui ne va pas encore dans l’échange ci-dessous.</div>;
+  const erreur = envoi.erreur != null && <span className="sig-err-text" role="alert">{messageErreur(envoi.erreur)}</span>;
+  if (precision)
+    return (
+      <div className="sig-confirm sig-precision">
+        <label className="sig-label" htmlFor={`sig-precision-${issueId}`}>Qu’est-ce qui ne va pas encore ?</label>
+        <textarea id={`sig-precision-${issueId}`} rows={3} autoFocus={!clavier} maxLength={8000} value={texte} onChange={(e) => setTexte(e.target.value)} />
+        {clavier?.(texte, setTexte)}
+        <button type="button" className="sig-btn" disabled={envoi.enCours || !texte.trim()} onClick={() => void envoi.lancer(false, texte.trim())}>
+          {envoi.enCours ? 'Envoi…' : 'Envoyer à l’équipe'}
+        </button>
+        <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setPrecision(false)}>Annuler</button>
+        <span className="sig-muted">Pour joindre une capture, écrivez plutôt dans la zone de réponse ci-dessous.</span>
+        {erreur}
+      </div>
+    );
   return (
     <div className="sig-confirm">
       <span><strong>Le correctif est livré.</strong> Vérifiez, puis répondez :</span>
       <button type="button" className="sig-btn ok" disabled={envoi.enCours} onClick={() => void envoi.lancer(true)}>✓ C’est réglé</button>
-      <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => void envoi.lancer(false)}>Ce n’est pas réglé</button>
-      {envoi.erreur != null && <span className="sig-err-text" role="alert">{messageErreur(envoi.erreur)}</span>}
+      <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setPrecision(true)}>Ce n’est pas réglé</button>
+      {erreur}
     </div>
   );
 }

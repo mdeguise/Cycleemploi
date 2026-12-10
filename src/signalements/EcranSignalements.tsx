@@ -1,11 +1,13 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { apiSignalements, messageErreur, type Signalement, type StatutSignalement } from './api';
 import { config } from './config';
 import { rafraichir, useDonnees, useEnvoi } from './donnees';
 import { ConfirmerCorrectif, FenetreSignalement, PastilleStatut } from './FenetreSignalement';
 import { FilEchange } from './FilEchange';
-import { LIBELLE_STATUT, LIBELLE_TYPE, copierTexte, dateHeure, estOuvert, repliedSince, taille, turnOf } from './regles';
+import { CoDemandeurs } from './CoDemandeurs';
+import { LIBELLE_ANALYSE, LIBELLE_STATUT, LIBELLE_TYPE, analyseAApprouver, copierTexte, dateHeure, estDemandeur, estOuvert, exigeAnalyse, repliedSince, taille, turnOf } from './regles';
+import { AnalyseDemandeur, AnalyseEquipe } from './AnalyseImpact';
 import { useMoi } from './BoutonSignaler';
 import './signalements.css';
 
@@ -71,7 +73,11 @@ export function EcranSignalements({ idInitial, onSelection }: {
   // Les réponses des demandeurs qui attendent l'équipe, quel que soit l'état (pour ne plus en échapper).
   const tous = useDonnees<Signalement[]>('issues:list::', () => apiSignalements.lister());
   const aTraiter = (tous.data ?? []).filter((s) => turnOf(s) === 'equipe' && repliedSince(s));
-  const lignes = reponsesSeulement ? aTraiter : liste.data ?? [];
+  // « À valider » = correctifs livrés qui attendent encore le demandeur : ceux auxquels il a répondu sont dans
+  // « Réponses à traiter », pas ici (PO Tool #130, demande de Carol). Le nombre est affiché sur l'onglet.
+  const dansOnglet = (valeur: string, s: Signalement) => valeur !== 'A_VALIDER' || !repliedSince(s);
+  const aValider = (tous.data ?? []).filter((s) => s.status === 'A_VALIDER' && !repliedSince(s)).length;
+  const lignes = reponsesSeulement ? aTraiter : (liste.data ?? []).filter((s) => dansOnglet(effectif, s));
   const racine = useRef<HTMLDivElement>(null);
   useSurlignage(racine, terme);
   const libellesApps = config().libellesApps ?? {};
@@ -94,7 +100,8 @@ export function EcranSignalements({ idInitial, onSelection }: {
           {FILTRES.map((f) => (
             <button key={f.valeur} type="button" role="tab" aria-selected={filtre === f.valeur && !(terme && tousEtats) && !reponsesSeulement}
               className={filtre === f.valeur && !(terme && tousEtats) && !reponsesSeulement ? 'on' : ''}
-              onClick={() => { setFiltre(f.valeur); setTousEtats(false); setReponsesSeulement(false); }}>{f.libelle}</button>
+              onClick={() => { setFiltre(f.valeur); setTousEtats(false); setReponsesSeulement(false); }}>
+              {f.libelle}{f.valeur === 'A_VALIDER' && aValider > 0 ? ` (${aValider})` : ''}</button>
           ))}
           <button type="button" role="tab" aria-selected={reponsesSeulement} className={reponsesSeulement ? 'on' : ''} onClick={() => setReponsesSeulement(true)}>
             Réponses à traiter{aTraiter.length > 0 ? ` (${aTraiter.length})` : ''}
@@ -124,6 +131,10 @@ export function EcranSignalements({ idInitial, onSelection }: {
                 </span>
                 <span className="sig-badges">
                   {repliedSince(s) && turnOf(s) !== null && <span className="sig-badge sig-tour-vous" title={`Réponse du ${dateHeure(s.lastMessageUtc)}`}>Réponse reçue</span>}
+                  {s.approval && s.approval !== 'APPROUVE' && estOuvert(s.status) && (
+                    <span className={`sig-badge sig-an-${s.approval}`} title={s.approval === 'EN_ATTENTE' ? `Analyse soumise le ${dateHeure(s.analyseUtc)}` : `Précisions demandées le ${dateHeure(s.approvalUtc)}`}>
+                      {LIBELLE_ANALYSE[s.approval]}</span>
+                  )}
                   {s.editedSinceReview && <span className="sig-badge sig-tour-vous" title={`Modifié par son auteur le ${dateHeure(s.lastEditedUtc)} : à réviser`}>Modifié</span>}
                   <PastilleStatut statut={s.status} />
                 </span>
@@ -149,22 +160,29 @@ function Detail({ id, onModifier }: { id: number; onModifier: (s: Signalement) =
   const s = q.data;
   const moi = useMoi();
   // Un admin qui a lui-même signalé voit aussi « C'est réglé » et répond dans l'échange — pas dans « Résolution ».
-  const estMien = !!s && !!moi.data && s.createdBySam.toLowerCase() === moi.data.sam.toLowerCase();
+  const estMien = !!s && estDemandeur(s, moi.data?.sam);
+  const auteur = !!s && !!moi.data && s.createdBySam.toLowerCase() === moi.data.sam.toLowerCase();
+  // Option AnalyseImpact de l'API (GET moi) : analyse d'impact approuvée avant de modifier ; les questions en sont exemptées.
+  const analyse = !!moi.data?.analyseImpact && !!s && exigeAnalyse(s);
   const [statut, setStatut] = useState<StatutSignalement>('NEW');
   const [resolution, setResolution] = useState('');
   const [commit, setCommit] = useState('');
   const [travaux, setTravaux] = useState('');
+  const [verification, setVerification] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null);
   const [voirContexte, setVoirContexte] = useState(false);
   const [markdown, setMarkdown] = useState<string | null>(null);
 
   useEffect(() => {
     if (!s) return;
-    setStatut(s.status); setResolution(s.resolution ?? ''); setCommit(s.commitRef ?? '');
+    setStatut(s.status); setResolution(s.resolution ?? ''); setCommit(s.commitRef ?? ''); setVerification(s.verificationDone ?? '');
   }, [s]);
 
   const enregistrer = useEnvoi(
-    () => apiSignalements.suivre(id, { status: statut, resolution: resolution || null, commitRef: commit || null, workLog: travaux || null }),
+    () => apiSignalements.suivre(id, {
+      status: statut, resolution: resolution || null, commitRef: commit || null, workLog: travaux || null,
+      ...(analyse ? { verificationDone: verification.trim() || null } : {}),
+    }),
     () => { setTravaux(''); setMsg({ ok: true, texte: 'Suivi enregistré.' }); rafraichir('issues'); },
   );
   useEffect(() => { if (enregistrer.erreur != null) setMsg({ ok: false, texte: messageErreur(enregistrer.erreur) }); }, [enregistrer.erreur]);
@@ -216,6 +234,7 @@ function Detail({ id, onModifier }: { id: number; onModifier: (s: Signalement) =
                 const lien = s.reference ? config().lienReference?.(s.reference) : null;
                 return lien ? <> · <a href={lien.href}>{lien.libelle ?? 'Ouvrir'}</a></> : null;
               })()}</dd>
+            {moi.data?.coDemandeurs && <><dt>Co-demandeurs</dt><dd><CoDemandeurs key={s.issueId} s={s} modifiable={estOuvert(s.status)} sansLibelle /></dd></>}
             {s.lastEditedUtc && <><dt>Modifié</dt><dd>{dateHeure(s.lastEditedUtc)}{s.editedSinceReview ? ' — modifié depuis la dernière révision' : ''}</dd></>}
             {s.handledUtc && <><dt>Traité</dt><dd>{dateHeure(s.handledUtc)} par {s.handledBySam}</dd></>}
           </dl>
@@ -255,25 +274,33 @@ function Detail({ id, onModifier }: { id: number; onModifier: (s: Signalement) =
               {voirContexte && <pre>{s.context}</pre>}
             </div>
           )}
+          {analyse && (estOuvert(s.status) || !!s.impactApport) && <AnalyseEquipe key={`${s.issueId}-${s.analyseUtc ?? ''}`} s={s} onMessage={setMsg} />}
         </section>
 
         <section>
           <h3 className="sig-h3">Échange <span className="sig-muted">(ce qui s’est dit et décidé, gardé avec le signalement)</span></h3>
           {estMien && (
             <div className="sig-confirm sig-note">
-              <span><strong>Vous avez fait ce signalement.</strong> Pour répondre à l’équipe, écrivez dans l’échange ci-dessous
+              <span><strong>{auteur ? 'Vous avez fait ce signalement.' : 'Vous êtes co-demandeur.'}</strong> Pour répondre à l’équipe, écrivez dans l’échange ci-dessous
                 {s.status === 'A_VALIDER' ? ', puis confirmez avec les boutons' : ''} — pas dans « Résolution », qui est le texte de l’équipe.</span>
             </div>
           )}
-          {estMien && s.status === 'A_VALIDER' && <ConfirmerCorrectif issueId={s.issueId} />}
-          <FilEchange issueId={s.issueId} nomDemandeur={s.createdByName ?? s.createdBySam} compact />
+          <FilEchange issueId={s.issueId} signalement={s} nomDemandeur={s.createdByName ?? s.createdBySam} compact
+            actions={<>
+              {auteur && analyseAApprouver(s) && <AnalyseDemandeur s={s} />}
+              {estMien && s.status === 'A_VALIDER' && !analyseAApprouver(s) && <ConfirmerCorrectif issueId={s.issueId} />}
+            </>} />
 
           <h3 className="sig-h3">Suivi</h3>
           <div className="sig-follow">
             <div>
               <label className="sig-label" htmlFor="sig-status">Statut</label>
               <select id="sig-status" value={statut} onChange={(e) => setStatut(e.target.value as StatutSignalement)}>
-                {(Object.keys(LIBELLE_STATUT) as StatutSignalement[]).map((c) => <option key={c} value={c}>{LIBELLE_STATUT[c]}</option>)}
+                {(Object.keys(LIBELLE_STATUT) as StatutSignalement[]).map((c) => {
+                  // Option AnalyseImpact : En cours / À valider / Corrigé exigent l'analyse approuvée (le serveur refuse aussi).
+                  const bloque = analyse && s.approval !== 'APPROUVE' && c !== s.status && (c === 'IN_PROGRESS' || c === 'A_VALIDER' || c === 'FIXED');
+                  return <option key={c} value={c} disabled={bloque}>{LIBELLE_STATUT[c]}{bloque ? ' (analyse à approuver)' : ''}</option>;
+                })}
               </select>
             </div>
             <div>
@@ -292,6 +319,15 @@ function Detail({ id, onModifier }: { id: number; onModifier: (s: Signalement) =
               <textarea id="sig-work" rows={3} value={travaux} onChange={(e) => setTravaux(e.target.value)} placeholder="ex. src/pages/Page.tsx : le total est recalculé à chaque ligne…" />
               {s.workLog && <pre className="sig-pre">{s.workLog}</pre>}
             </div>
+            {analyse && (
+              <div className="full">
+                <label className="sig-label" htmlFor="sig-verif">
+                  Vérification faite <span className={(statut === 'A_VALIDER' || statut === 'FIXED') && !verification.trim() ? 'sig-req' : 'sig-muted'}>(résultat des contrôles avant / après prévus dans l’analyse ; obligatoire pour « À valider » et « Corrigé »)</span>
+                </label>
+                <textarea id="sig-verif" rows={2} value={verification} onChange={(e) => setVerification(e.target.value)}
+                  placeholder="ex. Total des nuitées de la saison : 21 968 avant, 21 968 après ; seule la colonne J-14 est nouvelle…" />
+              </div>
+            )}
           </div>
           <div className="sig-row" style={{ marginTop: '.7rem' }}>
             <button type="button" className="sig-btn" onClick={() => { setMsg(null); void enregistrer.lancer(); }} disabled={enregistrer.enCours}>

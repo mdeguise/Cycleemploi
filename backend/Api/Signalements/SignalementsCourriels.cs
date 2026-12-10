@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.Net;
 using Microsoft.Extensions.Logging;
 
@@ -65,13 +65,7 @@ public sealed class CourrielsSignalements
     /// <summary>Un message de l'échange : au demandeur si l'équipe a écrit (encadré « ne répondez pas »), sinon à l'équipe.</summary>
     public async Task MessageAsync(SignalementDto s, MessageDto m, string lien, CancellationToken ct)
     {
-        IReadOnlyList<string> a;
-        if (m.FromTeam)
-        {
-            var c = await _hote.CourrielAsync(s.CreatedBySam, ct);
-            a = string.IsNullOrWhiteSpace(c) ? Array.Empty<string>() : new[] { c };
-        }
-        else a = _hote.CourrielsEquipe;
+        var a = m.FromTeam ? await DemandeursAsync(s, null, ct) : _hote.CourrielsEquipe;
         if (a.Count == 0) return;
         var auteur = m.AuthorName ?? (m.FromTeam ? "L'équipe" : s.CreatedByName ?? s.CreatedBySam);
         var corps = m.Body;
@@ -88,11 +82,54 @@ public sealed class CourrielsSignalements
         await EnvoyerAsync(new CourrielSignalement(a, sujet, texte, html), s.IssueId, "message de l'échange", ct);
     }
 
+    /// <summary>Les adresses du côté demandeur : la personne qui a signalé et ses co-demandeurs, sauf <paramref name="sauf"/>.</summary>
+    private async Task<IReadOnlyList<string>> DemandeursAsync(SignalementDto s, string? sauf, CancellationToken ct)
+    {
+        var l = new List<string>();
+        foreach (var sam in new[] { s.CreatedBySam }.Concat(s.CoRequesters?.Select(p => p.Sam) ?? Enumerable.Empty<string>()))
+        {
+            if (string.Equals(sam, sauf, StringComparison.OrdinalIgnoreCase)) continue;
+            if (await _hote.CourrielAsync(sam, ct) is { Length: > 0 } c && !l.Contains(c, StringComparer.OrdinalIgnoreCase)) l.Add(c);
+        }
+        return l;
+    }
+
+    /// <summary>Avec des co-demandeurs : ce qu'une personne du côté demandeur écrit est aussi envoyé aux autres.</summary>
+    public async Task AuxAutresDemandeursAsync(SignalementDto s, MessageDto m, string lien, CancellationToken ct)
+    {
+        if (s.CoRequesters is not { Count: > 0 }) return;
+        var a = await DemandeursAsync(s, m.AuthorSam, ct);
+        if (a.Count == 0) return;
+        var auteur = m.AuthorName ?? m.AuthorSam ?? "Un demandeur";
+        var sujet = $"{_hote.NomCourt} — signalement #{s.IssueId} : réponse de {auteur} — {s.Title}";
+        var texte = NePasRepondreTexte(lien) + $"{auteur} a écrit dans le signalement #{s.IssueId} « {s.Title} » :\n\n{m.Body}\n\nOuvrir : {lien}\n";
+        var html = Debut + NePasRepondreHtml(lien) + $"<p><b>{E(auteur)}</b> a écrit dans le signalement #{s.IssueId} « {E(s.Title)} » :</p>"
+            + Citation + E(m.Body) + $"</blockquote><p><a href=\"{E(lien)}\">Ouvrir le signalement #{s.IssueId}</a></p></div>";
+        await EnvoyerAsync(new CourrielSignalement(a, sujet, texte, html), s.IssueId, "message aux autres demandeurs", ct);
+    }
+
+    /// <summary>Personnes à aviser qu'elles suivent ce signalement (création avec co-demandeurs, ou ajout ensuite).</summary>
+    public async Task CoDemandeursAsync(SignalementDto s, IReadOnlyList<string> sams, string lien, CancellationToken ct)
+    {
+        var a = new List<string>();
+        foreach (var sam in sams) if (await _hote.CourrielAsync(sam, ct) is { Length: > 0 } c) a.Add(c);
+        if (a.Count == 0) return;
+        var qui = s.CreatedByName ?? s.CreatedBySam;
+        var noms = string.Join(", ", s.CoRequesters?.Select(p => p.Nom) ?? Enumerable.Empty<string>());
+        var sujet = $"{_hote.NomCourt} — vous suivez le signalement #{s.IssueId} « {s.Title} »";
+        var intro = $"Signalement #{s.IssueId} « {s.Title} » de {qui}, suivi avec : {noms}. Vous recevez les réponses et les avis, "
+            + "et vous pouvez répondre ou cliquer « C'est réglé » (le premier clic vaut pour tous).";
+        var texte = NePasRepondreTexte(lien) + $"{intro}\n\n{s.Description}\n\nOuvrir : {lien}\n";
+        var html = Debut + NePasRepondreHtml(lien) + $"<p>{E(intro)}</p>" + Citation + E(s.Description)
+            + $"</blockquote><p><a href=\"{E(lien)}\">Ouvrir le signalement #{s.IssueId}</a></p></div>";
+        await EnvoyerAsync(new CourrielSignalement(a, sujet, texte, html), s.IssueId, "avis aux co-demandeurs", ct);
+    }
+
     /// <summary>Correctif livré (« À valider ») : le demandeur vérifie et clique « C'est réglé » dans l'application.</summary>
     public async Task LivreAsync(SignalementDto s, string lien, CancellationToken ct)
     {
-        var c = await _hote.CourrielAsync(s.CreatedBySam, ct);
-        if (string.IsNullOrWhiteSpace(c)) return;
+        var a = await DemandeursAsync(s, null, ct);
+        if (a.Count == 0) return;
         var sujet = $"{_hote.NomCourt} — à vérifier : signalement #{s.IssueId} « {s.Title} »";
         var texte = NePasRepondreTexte(lien)
             + $"Le signalement #{s.IssueId} « {s.Title} » a été corrigé.\n\n"
@@ -104,7 +141,50 @@ public sealed class CourrielsSignalements
             + (string.IsNullOrWhiteSpace(s.Resolution) ? "" : $"<p><b>Ce qui a été fait :</b></p>{Citation}{E(s.Resolution)}</blockquote>")
             + "<p>Vérifiez, puis cliquez <b>« C'est réglé »</b> ou <b>« Ce n'est pas réglé »</b> dans le signalement : "
             + $"<a href=\"{E(lien)}\">ouvrir le signalement #{s.IssueId}</a>.</p></div>";
-        await EnvoyerAsync(new CourrielSignalement(new[] { c }, sujet, texte, html), s.IssueId, "avis de livraison", ct);
+        await EnvoyerAsync(new CourrielSignalement(a, sujet, texte, html), s.IssueId, "avis de livraison", ct);
+    }
+
+    /// <summary>Analyse d'impact soumise (option AnalyseImpact) : au demandeur, qui la lit et l'approuve dans l'application.</summary>
+    public async Task AnalyseAsync(SignalementDto s, string lien, bool revisee, CancellationToken ct)
+    {
+        var c = await _hote.CourrielAsync(s.CreatedBySam, ct);
+        if (string.IsNullOrWhiteSpace(c)) return;
+        var sujet = $"{_hote.NomCourt} — analyse à approuver : signalement #{s.IssueId} « {s.Title} »";
+        var intro = revisee
+            ? $"L'analyse d'impact du signalement #{s.IssueId} « {s.Title} » a été complétée : la nouvelle version remplace la précédente et attend votre approbation."
+            : $"Avant de modifier quoi que ce soit pour votre signalement #{s.IssueId} « {s.Title} », voici ce que le changement va apporter et ce qu'il va toucher.";
+        var parties = new (string Titre, string? Texte)[]
+        {
+            ("Ce que le changement va apporter", s.ImpactApport), ("Conséquences sur les chiffres", s.ImpactChiffres),
+            ("Écrans, rapports et courriels touchés", s.ImpactEcrans), ("Vérification prévue, avant et après", s.ImpactVerification),
+        };
+        var texte = NePasRepondreTexte(lien) + intro + "\nRien ne sera commencé avant votre approbation.\n\n"
+            + string.Concat(parties.Select(p => $"{p.Titre} :\n{p.Texte}\n\n"))
+            + "Lisez-la dans l'application, cochez « J'ai lu et je comprends les conséquences », puis cliquez « J'approuve » "
+            + $"— ou « Demander des précisions » :\n{lien}\n";
+        var html = Debut + NePasRepondreHtml(lien) + $"<p>{E(intro)}<br><b>Rien ne sera commencé avant votre approbation.</b></p>"
+            + string.Concat(parties.Select(p => $"<p><b>{E(p.Titre)} :</b></p>{Citation}{E(p.Texte)}</blockquote>"))
+            + "<p>Lisez-la dans l'application, cochez <b>« J'ai lu et je comprends les conséquences »</b>, puis cliquez <b>« J'approuve »</b> "
+            + $"— ou <b>« Demander des précisions »</b> : <a href=\"{E(lien)}\">ouvrir le signalement #{s.IssueId}</a>.</p></div>";
+        await EnvoyerAsync(new CourrielSignalement(new[] { c }, sujet, texte, html), s.IssueId, "analyse à approuver", ct);
+    }
+
+    /// <summary>Décision du demandeur sur l'analyse d'impact (approuvée, ou précisions demandées) : à l'équipe.</summary>
+    public async Task DecisionAnalyseAsync(SignalementDto s, string lienEquipe, CancellationToken ct)
+    {
+        var a = _hote.CourrielsEquipe;
+        if (a.Count == 0) return;
+        var qui = s.CreatedByName ?? s.CreatedBySam;
+        var approuvee = s.Approval == "APPROUVE";
+        var sujet = $"{_hote.NomCourt} — signalement #{s.IssueId} : analyse {(approuvee ? "approuvée" : "— précisions demandées")} par {qui} — {s.Title}";
+        var intro = approuvee
+            ? $"{qui} a lu l'analyse d'impact du signalement #{s.IssueId} « {s.Title} », en comprend les conséquences et l'approuve. Le changement peut être fait, dans les limites de l'analyse."
+            : $"{qui} demande des précisions sur l'analyse d'impact du signalement #{s.IssueId} « {s.Title} ». Complétez l'analyse et soumettez-la de nouveau.";
+        var texte = $"{intro}\n\n" + (string.IsNullOrWhiteSpace(s.ApprovalNote) ? "" : $"Commentaire :\n{s.ApprovalNote}\n\n") + $"Ouvrir : {lienEquipe}\n";
+        var html = Debut + $"<p>{E(intro)}</p>"
+            + (string.IsNullOrWhiteSpace(s.ApprovalNote) ? "" : $"<p><b>Commentaire :</b></p>{Citation}{E(s.ApprovalNote)}</blockquote>")
+            + $"<p><a href=\"{E(lienEquipe)}\">Ouvrir le signalement #{s.IssueId}</a></p></div>";
+        await EnvoyerAsync(new CourrielSignalement(a, sujet, texte, html), s.IssueId, "décision sur l'analyse", ct);
     }
 
     private async Task EnvoyerAsync(CourrielSignalement c, int id, string quoi, CancellationToken ct)

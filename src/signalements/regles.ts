@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import type { Signalement, StatutSignalement, TypeSignalement } from './api';
 
 // Les règles du processus commun (vm-trm-live-infra\SIGNALEMENTS.md) et les libellés français.
@@ -11,7 +11,7 @@ export const LIBELLE_STATUT: Record<StatutSignalement, string> = {
 /** Un signalement se modifie tant qu'il n'est pas fermé (Nouveau, En cours, À valider). */
 export const estOuvert = (st: StatutSignalement) => st === 'NEW' || st === 'IN_PROGRESS' || st === 'A_VALIDER';
 
-const temps = (iso: string | null | undefined) => (iso ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`) : NaN);
+export const temps = (iso: string | null | undefined) => (iso ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`) : NaN);
 
 /** La personne a écrit après le dernier changement d'état, et personne ne lui a répondu depuis. */
 export function repliedSince(s: Signalement): boolean {
@@ -27,12 +27,35 @@ export function repliedSince(s: Signalement): boolean {
  *   elle ne revoit plus le signalement « en attente de votre réponse ».
  * - « À valider » sans réponse depuis la livraison : à la personne de confirmer.
  * - Nouveau / En cours : à la personne seulement si le dernier message de l'équipe pose une question.
+ * - Analyse d'impact (option) en attente de son approbation : à la personne, avant tout le reste.
  */
 export function turnOf(s: Signalement): 'vous' | 'equipe' | null {
   if (s.status !== 'A_VALIDER' && s.status !== 'NEW' && s.status !== 'IN_PROGRESS') return null;
+  if (analyseAApprouver(s)) return 'vous';
   if (s.status === 'A_VALIDER') return repliedSince(s) ? 'equipe' : 'vous';
   return s.lastMessageFromTeam && s.lastMessageAsks ? 'vous' : 'equipe';
 }
+
+/** Option AnalyseImpact : l'analyse d'impact attend l'approbation de la personne qui a signalé. */
+export const analyseAApprouver = (s: Signalement) => s.approval === 'EN_ATTENTE' && estOuvert(s.status);
+
+/** Les questions ne changent rien : pas d'analyse d'impact. */
+export const exigeAnalyse = (s: Signalement) => s.type !== 'QUESTION';
+
+export const LIBELLE_ANALYSE: Record<'EN_ATTENTE' | 'APPROUVE' | 'PRECISIONS', string> = {
+  EN_ATTENTE: 'Analyse à approuver', APPROUVE: 'Analyse approuvée', PRECISIONS: 'Précisions demandées',
+};
+
+/** Ce que la personne qui a signalé a besoin de savoir, en quatre mots (PO Tool #150). Les codes détaillés restent à l'équipe. */
+export function statutDemandeur(s: Signalement): 'À vous' | 'Chez l’équipe' | 'Réglé' | 'Fermé' {
+  const tour = turnOf(s);
+  if (tour) return tour === 'vous' ? 'À vous' : 'Chez l’équipe';
+  return s.status === 'FIXED' ? 'Réglé' : 'Fermé';
+}
+
+/** La personne a signalé, ou est co-demandeur. */
+export const estDemandeur = (s: Signalement, sam: string | undefined) =>
+  !!sam && [s.createdBySam, ...(s.coRequesters ?? []).map((p) => p.sam)].some((x) => x.toLowerCase() === sam.toLowerCase());
 
 export function waitingForMe(rows: Signalement[] | undefined): Signalement[] {
   return (rows ?? []).filter((s) => turnOf(s) === 'vous');
@@ -44,6 +67,11 @@ export function dateHeure(iso: string | null | undefined): string {
   if (Number.isNaN(t)) return '';
   return new Date(t).toLocaleString('fr-CA', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Limites de l'application ; les valeurs du module tant que le serveur n'a pas répondu. */
+export const LIMITES = { document: 5 * 1024 * 1024, total: 15 * 1024 * 1024, fichierMessage: 10 * 1024 * 1024, message: 20 * 1024 * 1024 };
+/** « 12 Mo » */
+export const mo = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} Mo`;
 
 export const taille = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 

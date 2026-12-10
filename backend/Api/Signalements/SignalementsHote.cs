@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.Security.Claims;
 using Microsoft.Data.SqlClient;
 
@@ -48,6 +48,11 @@ public interface ISignalementsHote
     /// <summary>L'adresse courriel d'une personne (annuaire, ou sam@tremblant.ca) ; null = aucun avis.</summary>
     Task<string?> CourrielAsync(string sam, CancellationToken ct);
 
+    /// <summary>Option CoDemandeurs : les personnes qu'on peut ajouter comme co-demandeurs (celles qui peuvent ouvrir
+    /// l'application). <paramref name="recherche"/> vide = les premières ; sinon nom ou sam contenant le texte.</summary>
+    Task<IReadOnlyList<Personne>> ChercherPersonnesAsync(string? recherche, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Personne>>(Array.Empty<Personne>());
+
     /// <summary>Les adresses de l'équipe qui reçoit les nouveaux signalements et les réponses des demandeurs.</summary>
     IReadOnlyList<string> CourrielsEquipe { get; }
 
@@ -66,6 +71,9 @@ public interface ISignalementsHote
     /// (SESSION_CONTEXT lu par les déclencheurs d'audit). Facultatif.</summary>
     Task PreparerConnexionAsync(SqlConnection connexion, CancellationToken ct) => Task.CompletedTask;
 }
+
+/// <summary>Une personne (co-demandeur) : sam sans domaine et nom affiché.</summary>
+public sealed record Personne(string Sam, string Nom);
 
 /// <summary>Une SPA de l'application : code enregistré dans IssueReport.App (CAISSIER) et libellé (Caissier).</summary>
 public sealed record SousApplication(string Code, string Libelle);

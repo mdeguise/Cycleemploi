@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.Data;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -27,6 +27,27 @@ public sealed class DepotSignalements
         ("IssueReportMessage", "ExternalId"), ("IssueReportMessageFile", "Content"),
     };
 
+    // Option AnalyseImpact (sql\06) : exigées seulement si l'application l'active ; une base sans 06 sert sinon.
+    private static readonly (string Table, string Colonne)[] ExigeesAnalyse =
+    {
+        ("IssueReport", "ImpactApport"), ("IssueReport", "ImpactChiffres"), ("IssueReport", "ImpactEcrans"),
+        ("IssueReport", "ImpactVerification"), ("IssueReport", "AnalyseUtc"), ("IssueReport", "AnalyseBySam"),
+        ("IssueReport", "Approval"), ("IssueReport", "ApprovalUtc"), ("IssueReport", "ApprovalBySam"),
+        ("IssueReport", "ApprovalNote"), ("IssueReport", "VerificationDone"),
+    };
+
+    // Option CoDemandeurs (sql\07).
+    private static readonly (string Table, string Colonne)[] ExigeesCoDemandeurs =
+        { ("IssueReportCoRequester", "Sam"), ("IssueReportCoRequester", "Name") };
+
+    /// <summary>Préfixe d'ExternalId d'un message « livraison » (jamais celui d'un courriel consigné).</summary>
+    public const string PrefixeLivraison = "livraison:";
+
+    /// <summary>États de l'analyse d'impact (colonne Approval) : pas des codes d'état du signalement.</summary>
+    public const string AnalyseEnAttente = "EN_ATTENTE";
+    public const string AnalyseApprouvee = "APPROUVE";
+    public const string AnalysePrecisions = "PRECISIONS";
+
     public async Task<SqlConnection> OuvrirAsync(CancellationToken ct)
     {
         var cn = new SqlConnection(_o.ChaineConnexion);
@@ -38,7 +59,7 @@ public sealed class DepotSignalements
             {
                 await using var cmd = cn.CreateCommand();
                 // COL_LENGTH sur le nom complet : les tables peuvent être dans un autre schéma ou porter un autre nom (options).
-                cmd.CommandText = "SELECT x.n FROM (VALUES " + string.Join(", ", Exigees.Select(e =>
+                cmd.CommandText = "SELECT x.n FROM (VALUES " + string.Join(", ", Exigees.Concat(_o.AnalyseImpact ? ExigeesAnalyse : []).Concat(_o.CoDemandeurs ? ExigeesCoDemandeurs : []).Select(e =>
                     $"(N'{NomsTables.Complet(_o, e.Table)}.[{e.Colonne}]', N'{NomsTables.Complet(_o, e.Table)}', N'{e.Colonne}')"))
                     + ") x (n, t, c) WHERE COL_LENGTH(x.t, x.c) IS NULL";
                 var manque = new List<string>();
@@ -67,6 +88,14 @@ public sealed class DepotSignalements
 
         public static Filtre Un(int id) { var f = new Filtre(); f.Et("i.IssueId = {0}", SqlDbType.Int, id); return f; }
         public static Filtre DeLAuteur(string sam) { var f = new Filtre(); f.Et("i.CreatedBySam = {0}", SqlDbType.NVarChar, sam); return f; }
+        /// <summary>Ses signalements : ceux qu'elle a faits et, avec l'option CoDemandeurs, ceux où elle est co-demandeur.</summary>
+        public static Filtre DeLaPersonne(string sam, bool coDemandeurs)
+        {
+            if (!coDemandeurs) return DeLAuteur(sam);
+            var f = new Filtre();
+            f.Et("(i.CreatedBySam = {0} OR EXISTS (SELECT 1 FROM dbo.IssueReportCoRequester co WHERE co.IssueId = i.IssueId AND co.Sam = {0}))", SqlDbType.NVarChar, sam);
+            return f;
+        }
 
         /// <summary>open = Nouveau + En cours ; rejected = Rejeté + Doublon ; un code ; vide = tous.</summary>
         public Filtre Etat(string? etat)
@@ -116,16 +145,21 @@ public sealed class DepotSignalements
        i.LastEditedUtc, i.EditedSinceReview,
        (SELECT COUNT(*) FROM dbo.IssueReportMessage cm WHERE cm.IssueId = i.IssueId) AS MessageCount,
        lm.CreatedUtc AS LastMessageUtc, CAST(ISNULL(lm.FromTeam, 0) AS bit) AS LastMessageFromTeam,
-       CAST(CASE WHEN CHARINDEX(N'?', lm.Body) > 0 THEN 1 ELSE 0 END AS bit) AS LastMessageAsks";
+       CAST(CASE WHEN CHARINDEX(N'?', lm.Body) > 0 AND ISNULL(lm.ExternalId, N'') NOT LIKE N'livraison:%' THEN 1 ELSE 0 END AS bit) AS LastMessageAsks";
+
+    // Lues seulement avec l'option AnalyseImpact (sql\06), à la suite (positions 24 à 34).
+    private const string ColonnesAnalyse = @",
+       i.ImpactApport, i.ImpactChiffres, i.ImpactEcrans, i.ImpactVerification, i.AnalyseUtc, i.AnalyseBySam,
+       i.Approval, i.ApprovalUtc, i.ApprovalBySam, i.ApprovalNote, i.VerificationDone";
 
     public async Task<List<SignalementDto>> ListerAsync(Filtre f, CancellationToken ct)
     {
         await using var cn = await OuvrirAsync(ct);
         await using var cmd = cn.CreateCommand();
         cmd.CommandText = NomsTables.Appliquer(_o, $@"
-SELECT {Colonnes}
+SELECT {Colonnes}{(_o.AnalyseImpact ? ColonnesAnalyse : "")}
 FROM dbo.IssueReport i
-OUTER APPLY (SELECT TOP (1) m.CreatedUtc, m.FromTeam, m.Body FROM dbo.IssueReportMessage m
+OUTER APPLY (SELECT TOP (1) m.CreatedUtc, m.FromTeam, m.Body, m.ExternalId FROM dbo.IssueReportMessage m
              WHERE m.IssueId = i.IssueId ORDER BY m.CreatedUtc DESC, m.MessageId DESC) lm
 WHERE {f.Sql}
 ORDER BY CASE i.[Status] WHEN 'NEW' THEN 0 WHEN 'IN_PROGRESS' THEN 1 WHEN 'A_VALIDER' THEN 2 ELSE 3 END, i.CreatedUtc DESC;
@@ -133,7 +167,10 @@ ORDER BY CASE i.[Status] WHEN 'NEW' THEN 0 WHEN 'IN_PROGRESS' THEN 1 WHEN 'A_VAL
 SELECT x.ImageId, x.IssueId, x.MimeType, x.FileName, x.Size
 FROM dbo.IssueReportImage x
 WHERE x.IssueId IN (SELECT i.IssueId FROM dbo.IssueReport i WHERE {f.Sql})
-ORDER BY x.IssueId, x.Ordinal, x.ImageId;");
+ORDER BY x.IssueId, x.Ordinal, x.ImageId;{(_o.CoDemandeurs ? $@"
+SELECT c.IssueId, c.Sam, c.Name FROM dbo.IssueReportCoRequester c
+WHERE c.IssueId IN (SELECT i.IssueId FROM dbo.IssueReport i WHERE {f.Sql})
+ORDER BY c.IssueId, c.Name;" : "")}");
         f.Ajouter(cmd);
         var liste = new List<SignalementDto>();
         var parId = new Dictionary<int, SignalementDto>();
@@ -145,6 +182,14 @@ ORDER BY x.IssueId, x.Ordinal, x.ImageId;");
                 Texte(r, 8), Texte(r, 9), Texte(r, 10), Texte(r, 11), r.GetString(12), Texte(r, 13), Texte(r, 14), Date(r, 15), Texte(r, 16), Texte(r, 17),
                 new List<ImageDto>(), new List<FichierDto>(), Date(r, 18), !r.IsDBNull(19) && r.GetBoolean(19),
                 r.GetInt32(20), Date(r, 21), r.GetBoolean(22), r.GetBoolean(23));
+            if (_o.AnalyseImpact)
+                s = s with
+                {
+                    ImpactApport = Texte(r, 24), ImpactChiffres = Texte(r, 25), ImpactEcrans = Texte(r, 26), ImpactVerification = Texte(r, 27),
+                    AnalyseUtc = Date(r, 28), AnalyseBySam = Texte(r, 29), Approval = Texte(r, 30), ApprovalUtc = Date(r, 31),
+                    ApprovalBySam = Texte(r, 32), ApprovalNote = Texte(r, 33), VerificationDone = Texte(r, 34),
+                };
+            if (_o.CoDemandeurs) s = s with { CoRequesters = new List<Personne>() };
             liste.Add(s);
             parId[s.IssueId] = s;
         }
@@ -155,6 +200,12 @@ ORDER BY x.IssueId, x.Ordinal, x.ImageId;");
             var mime = r.GetString(2);
             if (mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) s.Images.Add(new ImageDto(r.GetInt32(0), mime));
             else s.Files.Add(new FichierDto(r.GetInt32(0), Texte(r, 3) ?? "document", mime, r.GetInt32(4)));
+        }
+        if (_o.CoDemandeurs)
+        {
+            await r.NextResultAsync(ct);
+            while (await r.ReadAsync(ct))
+                if (parId.TryGetValue(r.GetInt32(0), out var s)) s.CoRequesters!.Add(new Personne(r.GetString(1), Texte(r, 2) ?? r.GetString(1)));
         }
         return liste;
     }
@@ -169,14 +220,17 @@ ORDER BY x.IssueId, x.Ordinal, x.ImageId;");
         return (int)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
-    /// <summary>Auteur et état, pour les contrôles d'accès ; null si le signalement n'existe pas.</summary>
-    public async Task<(string Auteur, string Statut, string Titre, string? WorkLog)?> EnteteAsync(int id, CancellationToken ct)
+    /// <summary>Auteur et état, pour les contrôles d'accès ; null si le signalement n'existe pas. Approval et
+    /// VerificationDone : null sans l'option AnalyseImpact.</summary>
+    public async Task<(string Auteur, string Statut, string Titre, string? WorkLog, string Type, string? Approval, string? VerificationDone)?> EnteteAsync(int id, CancellationToken ct)
     {
         await using var cn = await OuvrirAsync(ct);
-        await using var cmd = Commande(cn, "SELECT CreatedBySam, [Status], Title, WorkLog FROM dbo.IssueReport WHERE IssueId = @id", ("@id", SqlDbType.Int, id));
+        await using var cmd = Commande(cn, "SELECT CreatedBySam, [Status], Title, WorkLog, [Type]"
+            + (_o.AnalyseImpact ? ", Approval, VerificationDone" : ", CAST(NULL AS varchar(12)), CAST(NULL AS nvarchar(max))")
+            + " FROM dbo.IssueReport WHERE IssueId = @id", ("@id", SqlDbType.Int, id));
         await using var r = await cmd.ExecuteReaderAsync(ct);
         if (!await r.ReadAsync(ct)) return null;
-        return (r.GetString(0), r.GetString(1), r.GetString(2), Texte(r, 3));
+        return (r.GetString(0), r.GetString(1), r.GetString(2), Texte(r, 3), r.GetString(4), Texte(r, 5), Texte(r, 6));
     }
 
     /// <summary>Le contenu d'une pièce du signalement : une image (<paramref name="image"/>) ou un document.</summary>
@@ -271,8 +325,10 @@ WHERE IssueId = @id",
         }
     }
 
-    /// <summary>Le suivi (admin) : statut, résolution, commit, travaux ajoutés au journal (daté).</summary>
-    public async Task SuivreAsync(int id, string statut, string? resolution, string? commit, string? entreeTravaux, string sam, CancellationToken ct)
+    /// <summary>Le suivi (admin) : statut, résolution, commit, travaux ajoutés au journal (daté) ; avec l'option
+    /// AnalyseImpact, la vérification faite (null = garder celle d'avant).</summary>
+    public async Task SuivreAsync(int id, string statut, string? resolution, string? commit, string? entreeTravaux, string sam, CancellationToken ct,
+        string? verificationFaite = null)
     {
         await using var cn = await OuvrirAsync(ct);
         await using var cmd = Commande(cn, @"
@@ -282,24 +338,108 @@ SET [Status] = @statut, Resolution = @res, CommitRef = @commit,
     HandledBySam = CASE WHEN @statut = 'NEW' THEN NULL ELSE @sam END,
     WorkLog = CASE WHEN @travaux IS NULL THEN WorkLog
                    WHEN WorkLog IS NULL OR LTRIM(RTRIM(WorkLog)) = N'' THEN @travaux
-                   ELSE RTRIM(WorkLog) + NCHAR(10) + NCHAR(10) + @travaux END
+                   ELSE RTRIM(WorkLog) + NCHAR(10) + NCHAR(10) + @travaux END"
+            + (_o.AnalyseImpact ? ", VerificationDone = ISNULL(@verif, VerificationDone)" : "") + @"
 WHERE IssueId = @id",
             ("@statut", SqlDbType.VarChar, statut), ("@res", SqlDbType.NVarChar, resolution), ("@commit", SqlDbType.VarChar, commit),
             ("@sam", SqlDbType.NVarChar, sam), ("@travaux", SqlDbType.NVarChar, entreeTravaux), ("@id", SqlDbType.Int, id),
+            ("@maintenant", SqlDbType.DateTime2, Seconde()), ("@verif", SqlDbType.NVarChar, verificationFaite));
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    // ---- Analyse d'impact (option AnalyseImpact, sql\06) ------------------------------------------------------------
+
+    /// <summary>Nouvelle version de l'analyse : Approval = EN_ATTENTE, toute approbation précédente est annulée. Un
+    /// signalement déjà « En cours » ou « À valider » revient à « Nouveau » : rien ne se fait avant la nouvelle approbation.</summary>
+    public async Task AnalyserAsync(int id, string apport, string chiffres, string ecrans, string verification, string sam, CancellationToken ct)
+    {
+        await using var cn = await OuvrirAsync(ct);
+        await using var cmd = Commande(cn, @"
+UPDATE dbo.IssueReport
+SET ImpactApport = @apport, ImpactChiffres = @chiffres, ImpactEcrans = @ecrans, ImpactVerification = @verif,
+    AnalyseUtc = @maintenant, AnalyseBySam = @sam,
+    Approval = 'EN_ATTENTE', ApprovalUtc = NULL, ApprovalBySam = NULL, ApprovalNote = NULL,
+    HandledUtc = CASE WHEN [Status] IN ('IN_PROGRESS', 'A_VALIDER') THEN NULL ELSE HandledUtc END,
+    HandledBySam = CASE WHEN [Status] IN ('IN_PROGRESS', 'A_VALIDER') THEN NULL ELSE HandledBySam END,
+    [Status] = CASE WHEN [Status] IN ('IN_PROGRESS', 'A_VALIDER') THEN 'NEW' ELSE [Status] END
+WHERE IssueId = @id",
+            ("@apport", SqlDbType.NVarChar, apport), ("@chiffres", SqlDbType.NVarChar, chiffres), ("@ecrans", SqlDbType.NVarChar, ecrans),
+            ("@verif", SqlDbType.NVarChar, verification), ("@sam", SqlDbType.NVarChar, sam), ("@id", SqlDbType.Int, id),
             ("@maintenant", SqlDbType.DateTime2, Seconde()));
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    /// <summary>La réponse du demandeur à un correctif livré : statut et message dans l'échange, ensemble.</summary>
-    public async Task<int> ConfirmerAsync(int id, string statut, string sam, string? nom, string corps, CancellationToken ct)
+    /// <summary>La décision de la personne qui a signalé (APPROUVE ou PRECISIONS), et le message correspondant dans
+    /// l'échange, ensemble. Seulement si l'analyse attend encore (EN_ATTENTE) ; retourne l'id du message, ou null si une
+    /// autre décision est arrivée entre-temps.</summary>
+    public async Task<int?> ApprouverAsync(int id, string decision, string? note, string sam, string? nom, string corps, CancellationToken ct)
     {
         await using var cn = await OuvrirAsync(ct);
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
-        await using (var upd = Commande(cn, "UPDATE dbo.IssueReport SET [Status] = @statut, HandledUtc = @maintenant WHERE IssueId = @id",
+        await using (var upd = Commande(cn, @"
+UPDATE dbo.IssueReport SET Approval = @decision, ApprovalUtc = @maintenant, ApprovalBySam = @sam, ApprovalNote = @note
+WHERE IssueId = @id AND Approval = 'EN_ATTENTE'",
+            ("@decision", SqlDbType.VarChar, decision), ("@note", SqlDbType.NVarChar, note), ("@sam", SqlDbType.NVarChar, sam),
+            ("@id", SqlDbType.Int, id), ("@maintenant", SqlDbType.DateTime2, Seconde())))
+        {
+            upd.Transaction = tx;
+            if (await upd.ExecuteNonQueryAsync(ct) != 1) { await tx.RollbackAsync(ct); return null; }
+        }
+        var mid = await InsererMessageAsync(cn, tx, id, false, "APP", sam, nom, corps, null, null, null, null, ct);
+        await tx.CommitAsync(ct);
+        return mid;
+    }
+
+    /// <summary>La personne est-elle co-demandeur de ce signalement ? (faux sans l'option CoDemandeurs)</summary>
+    public async Task<bool> EstCoDemandeurAsync(int id, string sam, CancellationToken ct)
+    {
+        if (!_o.CoDemandeurs) return false;
+        await using var cn = await OuvrirAsync(ct);
+        await using var cmd = Commande(cn, "SELECT 1 FROM dbo.IssueReportCoRequester WHERE IssueId = @id AND Sam = @sam",
+            ("@id", SqlDbType.Int, id), ("@sam", SqlDbType.NVarChar, sam));
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
+    /// <summary>Remplace la liste des co-demandeurs : retire les absents, ajoute les nouveaux (les autres sont inchangés).</summary>
+    public async Task DefinirCoDemandeursAsync(int id, IReadOnlyList<Personne> personnes, string parSam, CancellationToken ct)
+    {
+        await using var cn = await OuvrirAsync(ct);
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
+        var avant = new List<string>();
+        await using (var lire = Commande(cn, "SELECT Sam FROM dbo.IssueReportCoRequester WHERE IssueId = @id", ("@id", SqlDbType.Int, id)))
+        {
+            lire.Transaction = tx;
+            await using var r = await lire.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct)) avant.Add(r.GetString(0));
+        }
+        foreach (var sam in avant.Where(a => !personnes.Any(p => string.Equals(p.Sam, a, StringComparison.OrdinalIgnoreCase))))
+        {
+            await using var del = Commande(cn, "DELETE FROM dbo.IssueReportCoRequester WHERE IssueId = @id AND Sam = @sam",
+                ("@id", SqlDbType.Int, id), ("@sam", SqlDbType.NVarChar, sam));
+            del.Transaction = tx;
+            await del.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var p in personnes.Where(p => !avant.Any(a => string.Equals(p.Sam, a, StringComparison.OrdinalIgnoreCase))))
+        {
+            await using var ins = Commande(cn, "INSERT dbo.IssueReportCoRequester (IssueId, Sam, Name, AddedUtc, AddedBySam) VALUES (@id, @sam, @nom, SYSUTCDATETIME(), @par)",
+                ("@id", SqlDbType.Int, id), ("@sam", SqlDbType.NVarChar, p.Sam), ("@nom", SqlDbType.NVarChar, p.Nom), ("@par", SqlDbType.NVarChar, parSam));
+            ins.Transaction = tx;
+            await ins.ExecuteNonQueryAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>La réponse du demandeur à un correctif livré : statut et message dans l'échange, ensemble. Null si le
+    /// signalement n'est plus « À valider » (un autre demandeur a répondu entre-temps : le premier clic vaut pour tous).</summary>
+    public async Task<int?> ConfirmerAsync(int id, string statut, string sam, string? nom, string corps, CancellationToken ct)
+    {
+        await using var cn = await OuvrirAsync(ct);
+        await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
+        await using (var upd = Commande(cn, "UPDATE dbo.IssueReport SET [Status] = @statut, HandledUtc = @maintenant WHERE IssueId = @id AND [Status] = 'A_VALIDER'",
             ("@statut", SqlDbType.VarChar, statut), ("@id", SqlDbType.Int, id), ("@maintenant", SqlDbType.DateTime2, Seconde())))
         {
             upd.Transaction = tx;
-            await upd.ExecuteNonQueryAsync(ct);
+            if (await upd.ExecuteNonQueryAsync(ct) != 1) { await tx.RollbackAsync(ct); return null; }
         }
         var mid = await InsererMessageAsync(cn, tx, id, false, "APP", sam, nom, corps, null, null, null, null, ct);
         await tx.CommitAsync(ct);
@@ -319,7 +459,7 @@ WHERE IssueId = @id",
     {
         await using var cn = await OuvrirAsync(ct);
         await using var cmd = Commande(cn, @"
-SELECT m.MessageId, m.CreatedUtc, m.FromTeam, m.Channel, m.AuthorSam, m.AuthorName, m.Body, m.EmailSubject, m.EmailTo
+SELECT m.MessageId, m.CreatedUtc, m.FromTeam, m.Channel, m.AuthorSam, m.AuthorName, m.Body, m.EmailSubject, m.EmailTo, m.ExternalId
 FROM dbo.IssueReportMessage m WHERE m.IssueId = @id ORDER BY m.CreatedUtc, m.MessageId;
 SELECT f.FileId, f.MessageId, f.FileName, f.MimeType, f.Size
 FROM dbo.IssueReportMessageFile f JOIN dbo.IssueReportMessage m ON m.MessageId = f.MessageId
@@ -330,7 +470,7 @@ WHERE m.IssueId = @id ORDER BY f.FileId;", ("@id", SqlDbType.Int, id));
         while (await r.ReadAsync(ct))
         {
             var m = new MessageDto(r.GetInt32(0), Utc(r.GetDateTime(1)), r.GetBoolean(2), r.GetString(3), Texte(r, 4), Texte(r, 5), r.GetString(6),
-                Texte(r, 7), Texte(r, 8), new List<FichierDto>());
+                Texte(r, 7), Texte(r, 8), new List<FichierDto>(), Livraison(Texte(r, 9)));
             l.Add(m);
             parId[m.MessageId] = m;
         }
@@ -422,6 +562,10 @@ WHERE f.FileId = @f AND f.MessageId = @m AND m.IssueId = @id",
         var n = DateTime.UtcNow;
         return new DateTime(n.Ticks - n.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
     }
+
+    /// <summary>« livraison:A_VALIDER:123 » → « A_VALIDER » ; null pour tout autre message.</summary>
+    private static string? Livraison(string? externe) =>
+        externe?.StartsWith(PrefixeLivraison, StringComparison.Ordinal) == true ? externe.Split(':')[1] : null;
 
     private static string? Texte(SqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
     private static DateTime Utc(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);

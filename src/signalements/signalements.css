@@ -1,10 +1,16 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 /* Module « Signalements » — styles propres (classes sig-*), les mêmes dans toutes les applications.
    Les couleurs passent par des variables : une application les redéfinit dans SA feuille (:root { --sig-brand: … })
    pour suivre son thème. Tailles en rem : le module suit la taille de police de l'application (postes POS). */
 :where(:root) {
+  /* Fonds de marque (boutons, pastille active ; --sig-brand-dark = survol, en-tête de tableau) et texte posé dessus. */
   --sig-brand: #2f4f8f;
   --sig-brand-dark: #06184a;
+  --sig-sur-brand: #ffffff;
+  /* Texte de marque sur --sig-surface : titres et numéros, liens. Thème sombre : les redéfinir (4,5:1 sur la surface)
+     au lieu d'éclaircir --sig-brand-dark, qui sert aussi de fond sous --sig-sur-brand. */
+  --sig-titre: var(--sig-brand-dark);
+  --sig-lien: var(--sig-brand);
   --sig-text: #1c2333;
   --sig-muted: #5b6472;          /* 4,5:1 sur blanc et sur --sig-surface-2 */
   --sig-border: #e2e6ef;
@@ -43,7 +49,7 @@
 .sig-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   padding: .45rem .95rem; border-radius: 8px; border: 1px solid var(--sig-brand);
-  background: var(--sig-brand); color: #fff; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; text-decoration: none;
+  background: var(--sig-brand); color: var(--sig-sur-brand); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; text-decoration: none;
 }
 .sig-btn:hover:not(:disabled) { background: var(--sig-brand-dark); }
 .sig-btn.sec { background: var(--sig-surface); color: var(--sig-text); border-color: var(--sig-border); }
@@ -53,7 +59,7 @@
 .sig-btn.ok { background: #15803d; border-color: #15803d; color: #fff; }
 .sig-btn:disabled { opacity: .5; cursor: not-allowed; }
 .sig-btn:focus-visible, .sig-report-btn:focus-visible, .sig-link:focus-visible, .sig-list li:focus-visible { outline: 2px solid var(--sig-brand); outline-offset: 2px; }
-.sig-link { border: none; background: none; padding: 0; color: var(--sig-brand); cursor: pointer; font: inherit; font-size: .82rem; text-align: left; }
+.sig-link { border: none; background: none; padding: 0; color: var(--sig-lien); cursor: pointer; font: inherit; font-size: .82rem; text-align: left; }
 .sig-muted { color: var(--sig-muted); font-size: .82rem; font-weight: 400; text-transform: none; letter-spacing: 0; }
 .sig-prewrap { white-space: pre-wrap; word-break: break-word; }
 .sig-nowrap { white-space: nowrap; }
@@ -76,11 +82,10 @@
 .sig-modal.mine { width: min(1150px, 100%); }
 .sig-modal.touch { width: 100%; height: calc(100vh - 2rem); }
 .sig-modal-h { display: flex; align-items: center; gap: .6rem; padding: .8rem 1.1rem; border-bottom: 1px solid var(--sig-border); }
-.sig-modal-h h2 { margin: 0; font-size: 1.1rem; color: var(--sig-brand-dark); }
+.sig-modal-h h2 { margin: 0; font-size: 1.1rem; color: var(--sig-titre); }
 .sig-flag { color: #dc2626; font-size: 1.15rem; }
 .sig-modal-b { flex: 1; min-height: 0; overflow: auto; padding: .9rem 1.1rem; }
 .sig-modal-f { display: flex; align-items: center; gap: .6rem; padding: .7rem 1.1rem; border-top: 1px solid var(--sig-border); background: var(--sig-surface-2); border-radius: 0 0 12px 12px; }
-.sig-mine-top { position: sticky; top: -.9rem; z-index: 3; background: var(--sig-surface); padding: .2rem 0 .6rem; display: flex; justify-content: flex-end; }
 
 /* --- formulaire --- */
 .sig-form { display: flex; flex-direction: column; gap: .7rem; }
@@ -114,14 +119,18 @@
 .sig-modal kbd { border: 1px solid var(--sig-border); border-bottom-width: 2px; border-radius: 4px; padding: 0 .3rem; font-size: .8em; background: var(--sig-surface); }
 .sig-kb { margin-top: .2rem; }
 
-/* --- « Mes signalements » --- */
-.sig-table-wrap { overflow: auto; }
-.sig-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-.sig-table th { text-align: left; position: sticky; top: 2.6rem; z-index: 2; background: var(--sig-brand-dark); color: #fff; padding: .4rem .6rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
-.sig-table td { padding: .45rem .6rem; border-bottom: 1px solid var(--sig-border); vertical-align: top; }
-.sig-table tr.open td { background: var(--sig-selected); }
-.sig-thread-row td { background: var(--sig-surface-2) !important; }
-.sig-original { border: 1px solid var(--sig-border); border-left: 4px solid var(--sig-brand); border-radius: 8px; background: var(--sig-surface); padding: .6rem .8rem; margin-bottom: .6rem; max-height: 14rem; overflow: auto; overflow-wrap: anywhere; }
+/* --- « Mes signalements » : liste à gauche, dossier à droite ; chaque volet défile --- */
+.sig-modal.mine { height: calc(100vh - 2rem); }
+.sig-modal-b.deux { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.sig-mine { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(250px, 34%) 1fr; grid-template-rows: minmax(0, 1fr); }
+.sig-mine-list { min-height: 0; overflow: auto; border-right: 1px solid var(--sig-border); }
+.sig-mine-note { margin: 0; padding: .5rem .9rem; border-bottom: 1px solid var(--sig-border); }
+.sig-mine-detail { min-height: 0; overflow: auto; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.sig-mine-detail > * { flex: 0 0 auto; }
+.sig-mine-h { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.sig-mine-h h3 { margin: 0; font-size: 1rem; color: var(--sig-titre); }
+.sig-mine-detail .sig-original { max-height: none; margin-bottom: 0; }
+.sig-original { border: 1px solid var(--sig-border); border-left: 4px solid var(--sig-brand); border-radius: 8px; background: var(--sig-surface); padding: .6rem .8rem; margin-bottom: .6rem; overflow-wrap: anywhere; }
 .sig-original-h { font-weight: 700; margin-bottom: .3rem; }
 .sig-original-sub { font-weight: 700; font-size: .8rem; color: var(--sig-muted); margin: .45rem 0 .2rem; }
 
@@ -134,36 +143,46 @@
 .sig-badge.s-REJECTED, .sig-badge.s-DUPLICATE { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
 .sig-badge.sig-tour-vous { background: #fff4e5; color: #9a3412; border-color: #f59e0b; }
 .sig-badge.sig-tour-equipe { background: #eef2f7; color: #334155; border-color: #cbd5e1; }
-.sig-badges { display: inline-flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+.sig-badges { display: inline-flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; max-width: 9.5rem; }
 
 /* --- fil « Échange » --- */
 .sig-thread { display: flex; flex-direction: column; gap: .45rem; }
 .sig-msg { padding: .45rem .65rem; border-radius: 8px; border: 1px solid var(--sig-border); max-width: 88%; font-size: .9rem; }
 .sig-msg.req { background: var(--sig-surface); align-self: flex-start; border-left: 3px solid #94a3b8; }
 .sig-msg.team { background: var(--sig-selected); align-self: flex-end; border-left: 3px solid var(--sig-brand); }
+.sig-msg.team.livraison { background: var(--sig-ok-bg); border-color: var(--sig-ok-bd); border-left-color: #15803d; }
 .sig-msg-h { font-size: .82rem; margin-bottom: .15rem; }
 .sig-msg-form { margin-top: .2rem; border-radius: 8px; }
 .sig-msg-files { margin-top: .35rem; display: flex; flex-direction: column; gap: .4rem; }
 .sig-msg-img { max-width: 260px; max-height: 180px; border: 1px solid var(--sig-border); border-radius: 6px; display: inline-block; margin-right: .4rem; }
 .sig-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .6rem; padding: .6rem .8rem; border: 1px solid var(--sig-warn-bd); background: var(--sig-warn-bg); border-radius: 6px; }
 .sig-confirm.sig-note { border-color: var(--sig-border); background: transparent; }
+.sig-precision .sig-label, .sig-precision textarea, .sig-precision .sig-kb { flex: 1 0 100%; }
+/* --- co-demandeurs (option CoDemandeurs) --- */
+.sig-co { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.sig-co.edition .sig-personnes { flex: 1 1 100%; }
+.sig-personnes-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.sig-personnes input { flex: 1 1 12rem; min-width: 10rem; box-sizing: border-box; padding: .35rem .6rem; border: 1px solid var(--sig-border); border-radius: 8px; font: inherit; font-size: .9rem; color: var(--sig-text); background: var(--sig-surface); }
+.sig-personnes-liste { max-width: 22rem; max-height: 10rem; overflow: auto; margin: .2rem 0 0; padding: .25rem; list-style: none; background: var(--sig-surface); border: 1px solid var(--sig-border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.sig-personnes-liste li button { display: block; width: 100%; text-align: left; padding: .3rem .55rem; border: none; border-radius: 6px; background: none; font: inherit; font-size: .9rem; color: var(--sig-text); cursor: pointer; }
+.sig-personnes-liste li button:hover, .sig-personnes-liste li button:focus-visible { background: var(--sig-selected); }
 
 /* --- écran de l'équipe : tient dans la fenêtre, zones défilantes à l'intérieur --- */
 .sig-admin { display: grid; grid-template-columns: minmax(320px, 32%) 1fr; gap: .9rem; height: var(--sig-admin-hauteur); min-height: 0; color: var(--sig-text); }
 .sig-card { background: var(--sig-surface); border: 1px solid var(--sig-border); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .sig-card-h { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; border-bottom: 1px solid var(--sig-border); }
-.sig-card-h h2 { margin: 0; font-size: 1rem; color: var(--sig-brand-dark); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sig-card-h h2 { margin: 0; font-size: 1rem; color: var(--sig-titre); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sig-card-b { flex: 1; min-height: 0; overflow: auto; }
 .sig-search { display: flex; gap: .5rem; align-items: center; padding: .5rem .9rem 0; }
 .sig-search input { flex: 1; min-width: 0; }
 .sig-pills { display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem .9rem; border-bottom: 1px solid var(--sig-border); }
 .sig-pills button { border: 1px solid var(--sig-border); background: var(--sig-surface); border-radius: 999px; padding: .2rem .65rem; font: inherit; font-size: .8rem; font-weight: 600; color: var(--sig-muted); cursor: pointer; }
-.sig-pills button.on { background: var(--sig-brand); border-color: var(--sig-brand); color: #fff; }
+.sig-pills button.on { background: var(--sig-brand); border-color: var(--sig-brand); color: var(--sig-sur-brand); }
 .sig-list { list-style: none; margin: 0; padding: 0; }
 .sig-list li { display: grid; grid-template-columns: auto 1fr auto; gap: .5rem; align-items: start; padding: .55rem .9rem; border-bottom: 1px solid var(--sig-border); cursor: pointer; }
 .sig-list li:hover { background: var(--sig-surface-2); }
 .sig-list li.selected { background: var(--sig-selected); box-shadow: inset 3px 0 0 var(--sig-brand); }
-.sig-no { font-weight: 700; color: var(--sig-brand-dark); font-variant-numeric: tabular-nums; }
+.sig-no { font-weight: 700; color: var(--sig-titre); font-variant-numeric: tabular-nums; }
 .sig-item-title { display: block; font-weight: 600; font-size: .9rem; }
 .sig-empty { padding: 2.5rem 1rem; text-align: center; color: var(--sig-muted); }
 .sig-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 0; flex: 1; min-height: 0; }
@@ -179,10 +198,30 @@
 .sig-follow { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .8rem; }
 .sig-follow .full { grid-column: 1 / -1; }
 .sig-req { color: var(--sig-err-fg); }
+/* --- analyse d'impact (option AnalyseImpact) --- */
+.sig-analyse { border: 1px solid var(--sig-border); border-left: 4px solid var(--sig-brand); border-radius: 8px; background: var(--sig-surface); padding: .6rem .8rem; margin-bottom: .6rem; overflow-wrap: anywhere; }
+.sig-analyse.attente { border-color: var(--sig-warn-bd); border-left-color: var(--sig-warn-bd); background: var(--sig-warn-bg); }
+.sig-analyse-h { margin-bottom: .3rem; }
+.sig-analyse-parties { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .9rem; margin-bottom: .5rem; }
+.sig-analyse-parties h4 { margin: 0 0 .1rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--sig-muted); }
+.sig-analyse-parties p { margin: 0; font-size: .88rem; }
+.sig-analyse-verif { grid-column: 1 / -1; }
+.sig-analyse-decision textarea { width: 100%; box-sizing: border-box; padding: .45rem .6rem; border: 1px solid var(--sig-border); border-radius: 8px; font: inherit; font-size: .9rem; color: var(--sig-text); background: var(--sig-surface); resize: vertical; }
+.sig-check.sig-compris { color: var(--sig-text); font-weight: 600; margin-bottom: .45rem; align-items: flex-start; }
+.sig-analyse-etat { font-size: .85rem; padding: .45rem .65rem; border-radius: 6px; border: 1px solid var(--sig-border); background: var(--sig-surface-2); margin-bottom: .5rem; }
+.sig-analyse-etat.sig-an-EN_ATTENTE, .sig-analyse-etat.sig-an-PRECISIONS, .sig-analyse-etat.sig-an-AUCUNE { border-color: var(--sig-warn-bd); background: var(--sig-warn-bg); color: var(--sig-warn-fg); }
+.sig-analyse-etat.sig-an-APPROUVE { border-color: var(--sig-ok-bd); background: var(--sig-ok-bg); color: var(--sig-ok-fg); }
+.sig-badge.sig-an-EN_ATTENTE, .sig-badge.sig-an-PRECISIONS { background: #fff4e5; color: #9a3412; border-color: #f59e0b; }
+.sig-badge.sig-an-APPROUVE { background: var(--sig-ok-bg); color: var(--sig-ok-fg); border-color: var(--sig-ok-bd); }
+.sig-follow textarea:disabled { opacity: .6; }
+@media (max-width: 900px) { .sig-analyse-parties { grid-template-columns: 1fr; } }
+
 ::highlight(sig-recherche) { background: #fde047; color: inherit; }
 
 @media (max-width: 900px) {
   .sig-two, .sig-types, .sig-follow, .sig-detail { grid-template-columns: 1fr; }
   .sig-admin { grid-template-columns: 1fr; height: auto; }
+  .sig-mine { grid-template-columns: 1fr; grid-template-rows: minmax(8rem, 35%) minmax(0, 1fr); }
+  .sig-mine-list { border-right: 0; border-bottom: 1px solid var(--sig-border); }
   .sig-detail > section + section { border-left: 0; border-top: 1px solid var(--sig-border); }
 }

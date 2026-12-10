@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 /**
  * Réglages du module « Signalements » pour une SPA. Appeler configurerSignalements(...) une fois, au démarrage
  * (main.tsx), avant d'afficher un composant du module.

@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.IO.Compression;
 using System.Security;
 using System.Text;
@@ -10,15 +10,25 @@ namespace TremblantLifecycle.Api.Signalements;
 /// raisonnable.</summary>
 public static class ExcelSignalements
 {
-    private static readonly (string Titre, double Largeur)[] Colonnes =
+    private static readonly (string Titre, double Largeur)[] ColonnesBase =
     {
         ("No", 7), ("Date", 17), ("Application", 14), ("Type", 13), ("Statut", 12), ("Titre", 45), ("Signalé par", 22),
         ("Écran", 30), ("Lié à", 22), ("Description", 70), ("Attendu", 50), ("Résolution", 70), ("Commit", 10),
         ("Traité le", 17), ("Traité par", 14), ("Travaux", 70), ("Captures", 9), ("Documents joints", 40), ("Messages", 10),
     };
 
-    public static byte[] Construire(ISignalementsHote hote, IReadOnlyList<SignalementDto> lignes, string filtre)
+    // Option AnalyseImpact : l'analyse d'impact, son approbation et la vérification faite, à la suite.
+    private static readonly (string Titre, double Largeur)[] ColonnesAnalyse =
     {
+        ("Analyse : apport", 50), ("Analyse : chiffres", 50), ("Analyse : écrans", 50), ("Analyse : vérification prévue", 50),
+        ("Analyse le", 17), ("Analyse par", 14), ("Approbation", 14), ("Décision le", 17), ("Décision par", 14),
+        ("Commentaire du demandeur", 50), ("Vérification faite", 60),
+    };
+
+    public static byte[] Construire(ISignalementsHote hote, IReadOnlyList<SignalementDto> lignes, string filtre, bool analyse = false)
+    {
+        var Colonnes = analyse ? ColonnesBase.Concat(ColonnesAnalyse).ToArray() : ColonnesBase;
+        static string Approbation(string? a) => a switch { "EN_ATTENTE" => "En attente", "APPROUVE" => "Approuvée", "PRECISIONS" => "Précisions demandées", _ => "" };
         string App(string? code) => code is null ? "" : hote.Applications.FirstOrDefault(a => string.Equals(a.Code, code, StringComparison.OrdinalIgnoreCase))?.Libelle ?? code;
         static string D(DateTime? d) => d is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "";
 
@@ -46,6 +56,12 @@ public static class ExcelSignalements
                 s.CreatedByName ?? s.CreatedBySam, s.Screen, s.Reference, s.Description, s.Expected, s.Resolution, s.CommitRef,
                 D(s.HandledUtc), s.HandledBySam, s.WorkLog, s.Images.Count, string.Join(" ; ", s.Files.Select(f => f.FileName)), s.MessageCount,
             };
+            if (analyse)
+                v = v.Concat(new object?[]
+                {
+                    s.ImpactApport, s.ImpactChiffres, s.ImpactEcrans, s.ImpactVerification, D(s.AnalyseUtc), s.AnalyseBySam,
+                    Approbation(s.Approval), D(s.ApprovalUtc), s.ApprovalBySam, s.ApprovalNote, s.VerificationDone,
+                }).ToArray();
             for (var c = 0; c < n; c++)
             {
                 if (v[c] is int i) x.Append($"<c r=\"{Lettre(c + 1)}{r}\" s=\"2\"><v>{i}</v></c>");

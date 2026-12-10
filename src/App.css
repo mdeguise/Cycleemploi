@@ -1645,6 +1645,25 @@ input[type="text"] {
   padding: 0 14px;
   font-size: 14px;
 }
+/* Module 837cb4d : la phrase du bouton orange porte le détail (« (1 à confirmer, 1 question) »). Pour que la barre ne
+   passe pas sur deux lignes, c'est cette phrase qui se coupe (…) s'il manque de place ; son nom accessible et son
+   info-bulle restent complets. Les autres éléments de la barre gardent leur largeur. */
+.app-header__meta {
+  min-width: 0;
+}
+.app-header__meta > * {
+  flex-shrink: 0;
+}
+.app-header__meta > .sig-report-btn.attente {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.app-header__meta > .sig-report-btn.attente .sig-report-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Barre de l'Administration (plusieurs liens) : le drapeau seul, comme avant ; le nombre reste sur le bouton orange. */
 .sig-report-btn.sig-compact .sig-report-label {
   display: none;

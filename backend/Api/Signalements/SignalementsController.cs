@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,7 +38,8 @@ public sealed class SignalementsController : ControllerBase
     public async Task<ActionResult<MoiDto>> Moi()
     {
         var sam = Sam;
-        return Ok(new MoiDto(sam, await _hote.NomAsync(sam, Ct), await AdminAsync(), await UsagerAsync()));
+        return Ok(new MoiDto(sam, await _hote.NomAsync(sam, Ct), await AdminAsync(), await UsagerAsync(), _o.AnalyseImpact, _o.CoDemandeurs,
+            new LimitesDto(_o.MaxOctetsDocument, _o.MaxOctetsTotal, _o.MaxOctetsFichierMessage, _o.MaxOctetsMessage)));
     }
 
     [HttpPost]
@@ -59,12 +60,50 @@ public sealed class SignalementsController : ControllerBase
         if (pieces is null) return Refus(erreur);
 
         var sam = Sam;
+        var (co, refus) = await PersonnesAsync(e.CoRequesters, sam);
+        if (refus is not null) return Refus(refus);
         var reference = Couper(string.IsNullOrWhiteSpace(e.Reference) ? (e.PoId is { } po ? $"PoId {po}" : null) : e.Reference.Trim(), 400);
         var id = await _depot.CreerAsync(sam, Couper(await NomAsync(sam), 256), app, type, Couper(e.Title.Trim(), 200)!, e.Description.Trim(),
             Vide(e.Expected), Couper(e.Screen?.Trim(), 400), reference, e.Context, pieces, Ct);
+        if (co.Count > 0) await _depot.DefinirCoDemandeursAsync(id, co, sam, Ct);
         var s = (await _depot.LireAsync(id, Ct))!;
-        await _hote.JournaliserAsync("Issue.Create", id, $"Signalement #{id} ({TypeSignalement.Libelle(type)}) : {s.Title}", Ct);
+        await _hote.JournaliserAsync("Issue.Create", id, $"Signalement #{id} ({TypeSignalement.Libelle(type)}) : {s.Title}"
+            + (co.Count > 0 ? $" ; co-demandeur(s) : {string.Join(", ", co.Select(p => p.Nom))}" : ""), Ct);
         await _courriels.NouveauAsync(s, LienEquipe(id), false, Ct);
+        // Avec des co-demandeurs, tout le côté demandeur reçoit l'avis de création (la personne et ceux qu'elle ajoute).
+        if (co.Count > 0) await _courriels.CoDemandeursAsync(s, co.Select(p => p.Sam).Prepend(s.CreatedBySam).ToList(), LienDemandeur(s.App, id), Ct);
+        return Ok(s);
+    }
+
+    /// <summary>Option CoDemandeurs : les personnes qu'on peut ajouter.</summary>
+    [HttpGet("personnes")]
+    public async Task<ActionResult<IEnumerable<Personne>>> Personnes([FromQuery] string? q)
+    {
+        if (!_o.CoDemandeurs) return NotFound();
+        if (!await UsagerAsync() && !await AdminAsync()) return Forbid();
+        var moi = Sam;
+        return Ok((await _hote.ChercherPersonnesAsync(q?.Trim(), Ct)).Where(p => !string.Equals(p.Sam, moi, StringComparison.OrdinalIgnoreCase)).Take(50));
+    }
+
+    /// <summary>Option CoDemandeurs : ajouter ou retirer des co-demandeurs après la création — la personne qui a signalé
+    /// ou un administrateur. Les personnes ajoutées sont avisées.</summary>
+    [HttpPut("{id:int}/codemandeurs")]
+    public async Task<ActionResult<SignalementDto>> DefinirCoDemandeurs(int id, [FromBody] CoDemandeursEntree e)
+    {
+        if (!_o.CoDemandeurs) return NotFound();
+        var entete = await _depot.EnteteAsync(id, Ct);
+        if (entete is null) return NotFound();
+        var sam = Sam;
+        var auteur = string.Equals(entete.Value.Auteur, sam, StringComparison.OrdinalIgnoreCase);
+        if (!(auteur && await UsagerAsync()) && !await AdminAsync()) return Forbid();
+        var avant = (await _depot.LireAsync(id, Ct))!.CoRequesters ?? new();
+        var (co, refus) = await PersonnesAsync(e.Sams, entete.Value.Auteur, avant);
+        if (refus is not null) return Refus(refus);
+        await _depot.DefinirCoDemandeursAsync(id, co, sam, Ct);
+        var s = (await _depot.LireAsync(id, Ct))!;
+        await _hote.JournaliserAsync("Issue.CoRequesters", id, $"Signalement #{id} : co-demandeur(s) = {(co.Count == 0 ? "aucun" : string.Join(", ", co.Select(p => p.Nom)))}", Ct);
+        var ajoutes = co.Where(p => !avant.Any(a => string.Equals(a.Sam, p.Sam, StringComparison.OrdinalIgnoreCase))).Select(p => p.Sam).ToList();
+        if (ajoutes.Count > 0) await _courriels.CoDemandeursAsync(s, ajoutes, LienDemandeur(s.App, id), Ct);
         return Ok(s);
     }
 
@@ -102,7 +141,7 @@ public sealed class SignalementsController : ControllerBase
     public async Task<ActionResult<IEnumerable<SignalementDto>>> Mine()
     {
         if (!await UsagerAsync() && !await AdminAsync()) return Forbid();
-        return Ok(await _depot.ListerAsync(DepotSignalements.Filtre.DeLAuteur(Sam), Ct));
+        return Ok(await _depot.ListerAsync(DepotSignalements.Filtre.DeLaPersonne(Sam, _o.CoDemandeurs), Ct));
     }
 
     /// <summary>Tous les signalements (admin). <c>status=open</c> = Nouveau + En cours ; <c>rejected</c> = Rejeté + Doublon ;
@@ -164,7 +203,7 @@ public sealed class SignalementsController : ControllerBase
             : string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase) ? "Rejetés et doublons"
             : string.IsNullOrWhiteSpace(status) ? "Tous les signalements" : Statut.Libelle(status.Trim().ToUpperInvariant());
         var lignes = await _depot.ListerAsync(new DepotSignalements.Filtre().Etat(status), Ct);
-        return File(ExcelSignalements.Construire(_hote, lignes, libelle), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        return File(ExcelSignalements.Construire(_hote, lignes, libelle, _o.AnalyseImpact), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"Signalements_{DateTime.Today:yyyy-MM-dd}.xlsx");
     }
 
@@ -182,7 +221,7 @@ public sealed class SignalementsController : ControllerBase
             (n, img) => local ? $"capture-{n}{PiecesJointes.ExtensionImage(img.MimeType)}" : $"{api}/images/{img.ImageId}",
             (n, f) => local ? $"document-{n}-{f.FileName}" : $"{f.FileName} — {api}/files/{f.FileId}",
             await _depot.MessagesAsync(id, Ct),
-            (m, f) => $"{f.FileName} — {api}/messages/{m.MessageId}/files/{f.FileId}");
+            (m, f) => $"{f.FileName} — {api}/messages/{m.MessageId}/files/{f.FileId}", _o.AnalyseImpact);
         return Content(md, "text/markdown; charset=utf-8");
     }
 
@@ -198,17 +237,39 @@ public sealed class SignalementsController : ControllerBase
         var entete = await _depot.EnteteAsync(id, Ct);
         if (entete is null) return NotFound();
         var travaux = Vide(e.WorkLog);
+        var verification = _o.AnalyseImpact ? Vide(e.VerificationDone) : null;
+        // Analyse d'impact (option) : rien ne commence ni ne se livre sans l'approbation de la personne qui a signalé ;
+        // les questions ne changent rien et en sont exemptées.
+        var analyse = _o.AnalyseImpact && entete.Value.Type != "QUESTION";
+        if (analyse && statut is Statut.EnCours or Statut.AValider or Statut.Corrige && statut != entete.Value.Statut
+            && entete.Value.Approval != DepotSignalements.AnalyseApprouvee)
+            return Refus(entete.Value.Approval switch
+            {
+                DepotSignalements.AnalyseEnAttente => "L'analyse d'impact attend l'approbation de la personne qui a signalé : rien ne peut être commencé ni livré avant.",
+                DepotSignalements.AnalysePrecisions => "La personne qui a signalé a demandé des précisions sur l'analyse d'impact (voir l'échange) : complétez l'analyse et soumettez-la de nouveau.",
+                _ => "Rédigez d'abord l'analyse d'impact (ce que le changement apporte, conséquences sur les chiffres et les écrans, vérification prévue) et faites-la approuver par la personne qui a signalé.",
+            });
         if (statut is Statut.Corrige or Statut.AValider)
         {
             if (string.IsNullOrWhiteSpace(e.Resolution))
                 return Refus("Expliquez ce qui a été fait dans « Résolution » : c'est ce que la personne qui a signalé lira.");
             if (travaux is null && string.IsNullOrWhiteSpace(entete.Value.WorkLog))
                 return Refus("Décrivez les modifications apportées (fichiers, logique, raison) dans « Travaux » : c'est le journal technique de la correction, obligatoire pour « À valider » et « Corrigé ».");
+            if (analyse && verification is null && string.IsNullOrWhiteSpace(entete.Value.VerificationDone))
+                return Refus("Indiquez le résultat de la vérification prévue dans l'analyse (chiffres et écrans contrôlés avant et après) dans « Vérification faite » : obligatoire pour « À valider » et « Corrigé ».");
         }
         var commit = Couper(Vide(e.CommitRef), 40);
         var entree = travaux is null ? null : $"[{DateTime.Now:yyyy-MM-dd HH:mm}{(commit is null ? "" : $" · commit {commit}")}]\n{travaux}";
         var livre = statut == Statut.AValider && entete.Value.Statut != Statut.AValider;
-        await _depot.SuivreAsync(id, statut, Vide(e.Resolution), commit, entree, Sam, Ct);
+        var resolution = Vide(e.Resolution);
+        // La livraison est gardée à sa date dans le fil (chronologie) : nouveau « À valider », ou résolution nouvelle d'un
+        // signalement livré ou fermé. « Corrigé » après « À valider » avec le même texte n'en ajoute pas.
+        var gardee = resolution is not null && statut is not (Statut.Nouveau or Statut.EnCours)
+            && (livre || resolution != Vide((await _depot.LireAsync(id, Ct))!.Resolution));
+        await _depot.SuivreAsync(id, statut, resolution, commit, entree, Sam, Ct, verification);
+        if (gardee)
+            await _depot.AjouterMessageAsync(id, true, "APP", Sam, Couper(await NomAsync(Sam), 200), resolution!, null, null,
+                $"{DepotSignalements.PrefixeLivraison}{statut}:{DateTime.UtcNow.Ticks}", null, Array.Empty<DepotSignalements.Piece>(), Ct);
         var s = (await _depot.LireAsync(id, Ct))!;
         await _hote.JournaliserAsync("Issue.Update", id, $"Signalement #{id} → {Statut.Libelle(statut)}" + (commit is null ? "" : $" (commit {commit})"), Ct);
         if (livre) await _courriels.LivreAsync(s, LienDemandeur(s.App, id), Ct);
@@ -216,25 +277,96 @@ public sealed class SignalementsController : ControllerBase
     }
 
     /// <summary>La réponse du demandeur à un correctif livré : « C'est réglé » → Corrigé (fermé) ; « Ce n'est pas réglé » →
-    /// En cours (retour à l'équipe). Inscrit dans l'échange ; l'équipe est avisée. Seule la personne qui a signalé répond.</summary>
+    /// En cours (retour à l'équipe). Inscrit dans l'échange ; l'équipe est avisée. La personne qui a signalé répond, ou un
+    /// co-demandeur : le premier clic vaut pour tous.</summary>
     [HttpPost("{id:int}/confirmation")]
     public async Task<ActionResult<SignalementDto>> Confirmer(int id, [FromBody] ConfirmationEntree e)
     {
         var entete = await _depot.EnteteAsync(id, Ct);
         if (entete is null) return NotFound();
         var sam = Sam;
-        if (!string.Equals(entete.Value.Auteur, sam, StringComparison.OrdinalIgnoreCase)) return Forbid();
+        if (!await CoteDemandeurAsync(id, entete.Value.Auteur, sam)) return Forbid();
         if (entete.Value.Statut != Statut.AValider)
             return Refus("Ce signalement n'attend pas votre confirmation (il n'est pas « À valider »).");
         var commentaire = (e.Commentaire ?? string.Empty).Trim();
         if (commentaire.Length > 8000) return Refus("Commentaire trop long (8 000 caractères au plus).");
         var corps = (e.Regle ? "C'est réglé." : "Ce n'est pas réglé.") + (commentaire.Length > 0 ? $"\n{commentaire}" : "");
         var mid = await _depot.ConfirmerAsync(id, e.Regle ? Statut.Corrige : Statut.EnCours, sam, Couper(await NomAsync(sam), 200), corps, Ct);
+        if (mid is null) return Refus("Ce signalement n'attend plus de confirmation : quelqu'un vient d'y répondre.");
         var s = (await _depot.LireAsync(id, Ct))!;
         await _hote.JournaliserAsync("Issue.Confirm", id,
             $"Signalement #{id} : {(e.Regle ? "réglé selon le demandeur → Corrigé" : "pas réglé selon le demandeur → En cours")}", Ct);
         var m = (await _depot.MessagesAsync(id, Ct)).First(x => x.MessageId == mid);
         await _courriels.MessageAsync(s, m, LienEquipe(id), Ct);
+        await _courriels.AuxAutresDemandeursAsync(s, m, LienDemandeur(s.App, id), Ct);
+        return Ok(s);
+    }
+
+    // ---- Analyse d'impact (option AnalyseImpact) ----
+
+    /// <summary>L'équipe soumet (ou révise) l'analyse d'impact : les quatre parties sont obligatoires. Toute nouvelle
+    /// version annule l'approbation précédente (Approval = EN_ATTENTE) ; un signalement « En cours » ou « À valider »
+    /// revient à « Nouveau ». La personne qui a signalé est avisée (lien vers SON signalement).</summary>
+    [HttpPut("{id:int}/analyse")]
+    public async Task<ActionResult<SignalementDto>> Analyser(int id, [FromBody] AnalyseEntree e)
+    {
+        if (!_o.AnalyseImpact) return NotFound(new { error = "L'analyse d'impact n'est pas activée dans cette application." });
+        if (!await AdminAsync()) return Forbid();
+        var entete = await _depot.EnteteAsync(id, Ct);
+        if (entete is null) return NotFound();
+        if (Statut.EstFerme(entete.Value.Statut))
+            return Conflict(new { error = "Ce signalement est fermé : remettez-le à « Nouveau » avant d'en refaire l'analyse." });
+        if (entete.Value.Type == "QUESTION")
+            return Refus("Une question ne change rien : elle n'a pas d'analyse d'impact.");
+        var manque = new List<string>();
+        if (string.IsNullOrWhiteSpace(e.Apport)) manque.Add("ce que le changement va apporter");
+        if (string.IsNullOrWhiteSpace(e.Chiffres)) manque.Add("les conséquences sur les chiffres (écrire « aucun chiffre touché » si c'est le cas, et pourquoi)");
+        if (string.IsNullOrWhiteSpace(e.Ecrans)) manque.Add("les écrans, rapports et courriels touchés");
+        if (string.IsNullOrWhiteSpace(e.Verification)) manque.Add("la vérification prévue avant et après");
+        if (manque.Count > 0) return Refus("Analyse incomplète : " + string.Join(" ; ", manque) + ".");
+        foreach (var t in new[] { e.Apport!, e.Chiffres!, e.Ecrans!, e.Verification! })
+            if (t.Length > 8000) return Refus("Chaque partie de l'analyse : 8 000 caractères au plus.");
+
+        var nouvelle = entete.Value.Approval is not null;
+        await _depot.AnalyserAsync(id, e.Apport!.Trim(), e.Chiffres!.Trim(), e.Ecrans!.Trim(), e.Verification!.Trim(), Sam, Ct);
+        var s = (await _depot.LireAsync(id, Ct))!;
+        await _hote.JournaliserAsync("Issue.Analysis", id, $"Signalement #{id} : analyse d'impact {(nouvelle ? "révisée" : "soumise")}, en attente d'approbation", Ct);
+        await _courriels.AnalyseAsync(s, LienDemandeur(s.App, id), nouvelle, Ct);
+        return Ok(s);
+    }
+
+    /// <summary>La personne qui a signalé (elle seule) approuve l'analyse — après avoir coché qu'elle en comprend les
+    /// conséquences — ou demande des précisions (note obligatoire). La décision est inscrite dans l'échange ; l'équipe
+    /// est avisée.</summary>
+    [HttpPost("{id:int}/approbation")]
+    public async Task<ActionResult<SignalementDto>> Approuver(int id, [FromBody] ApprobationEntree e)
+    {
+        if (!_o.AnalyseImpact) return NotFound(new { error = "L'analyse d'impact n'est pas activée dans cette application." });
+        var entete = await _depot.EnteteAsync(id, Ct);
+        if (entete is null) return NotFound();
+        var sam = Sam;
+        if (!string.Equals(entete.Value.Auteur, sam, StringComparison.OrdinalIgnoreCase))
+            return StatusCode(403, new { error = "Seule la personne qui a signalé peut approuver l'analyse d'impact." });
+        if (entete.Value.Approval != DepotSignalements.AnalyseEnAttente)
+            return Refus("Aucune analyse n'attend votre approbation sur ce signalement.");
+        var decision = (e.Decision ?? string.Empty).Trim().ToUpperInvariant();
+        if (decision is not (DepotSignalements.AnalyseApprouvee or DepotSignalements.AnalysePrecisions)) return Refus("Décision inconnue.");
+        var note = Vide(e.Note);
+        if (note is { Length: > 8000 }) return Refus("Commentaire trop long (8 000 caractères au plus).");
+        if (decision == DepotSignalements.AnalyseApprouvee && !e.Compris)
+            return Refus("Cochez « J'ai lu l'analyse et je comprends les conséquences » pour approuver.");
+        if (decision == DepotSignalements.AnalysePrecisions && note is null)
+            return Refus("Dites ce qui n'est pas clair ou ce qui vous inquiète : c'est ce que l'équipe complétera.");
+
+        var corps = decision == DepotSignalements.AnalyseApprouvee
+            ? "J'approuve l'analyse d'impact : je l'ai lue et je comprends les conséquences de ce changement." + (note is null ? "" : $"\n{note}")
+            : $"Je demande des précisions sur l'analyse d'impact :\n{note}";
+        var mid = await _depot.ApprouverAsync(id, decision, note, sam, Couper(await NomAsync(sam), 200), corps, Ct);
+        if (mid is null) return Refus("Aucune analyse n'attend votre approbation sur ce signalement.");
+        var s = (await _depot.LireAsync(id, Ct))!;
+        await _hote.JournaliserAsync("Issue.Approval", id,
+            $"Signalement #{id} : analyse d'impact {(decision == DepotSignalements.AnalyseApprouvee ? "approuvée" : "— précisions demandées")} par le demandeur", Ct);
+        await _courriels.DecisionAnalyseAsync(s, LienEquipe(id), Ct);
         return Ok(s);
     }
 
@@ -282,7 +414,7 @@ public sealed class SignalementsController : ControllerBase
         if (entete is null) return NotFound();
 
         var sam = Sam;
-        var equipe = !string.Equals(entete.Value.Auteur, sam, StringComparison.OrdinalIgnoreCase);
+        var equipe = !await CoteDemandeurAsync(id, entete.Value.Auteur, sam);
         var m = await _depot.AjouterMessageAsync(id, equipe, "APP", sam, Couper(await NomAsync(sam), 200), texte, null, null, null, null, pieces, Ct);
         await _hote.JournaliserAsync("Issue.Message", id, $"Message au signalement #{id} par {m.AuthorName} ({(equipe ? "équipe" : "demandeur")})"
             + (pieces.Count > 0 ? $", {pieces.Count} pièce(s) jointe(s) : {string.Join(", ", pieces.Select(p => p.Nom))}" : ""), Ct);
@@ -290,6 +422,7 @@ public sealed class SignalementsController : ControllerBase
         {
             var s = (await _depot.LireAsync(id, Ct))!;
             await _courriels.MessageAsync(s, m, equipe ? LienDemandeur(s.App, id) : LienEquipe(id), Ct);
+            if (!equipe) await _courriels.AuxAutresDemandeursAsync(s, m, LienDemandeur(s.App, id), Ct);
         }
         return Ok(m);
     }
@@ -306,7 +439,7 @@ public sealed class SignalementsController : ControllerBase
         var externe = Couper(Vide(e.ExternalId), 300);
         if (externe is not null && await _depot.MessageExterneAsync(id, externe, Ct) is int deja)
             return Ok((await _depot.MessagesAsync(id, Ct)).First(m => m.MessageId == deja));
-        var m = await _depot.AjouterMessageAsync(id, e.FromTeam, "EMAIL", Couper(e.AuthorSam, 128), Couper(e.AuthorName, 200), texte,
+        var m = await _depot.AjouterMessageAsync(id, e.FromTeam, "EMAIL", Couper(e.AuthorSam, 100), Couper(e.AuthorName, 200), texte,
             Couper(e.Subject, 300), Couper(e.To, 400), externe, (e.SentUtc ?? DateTime.UtcNow).ToUniversalTime(), Array.Empty<DepotSignalements.Piece>(), Ct);
         return Ok(m);
     }
@@ -318,7 +451,28 @@ public sealed class SignalementsController : ControllerBase
         if (await AdminAsync()) return true;
         if (!await UsagerAsync()) return false;
         var e = await _depot.EnteteAsync(id, Ct);
-        return e is not null && string.Equals(e.Value.Auteur, Sam, StringComparison.OrdinalIgnoreCase);
+        return e is not null && await CoteDemandeurAsync(id, e.Value.Auteur, Sam);
+    }
+
+    /// <summary>La personne qui a signalé, ou un co-demandeur (option CoDemandeurs).</summary>
+    private async Task<bool> CoteDemandeurAsync(int id, string auteur, string sam) =>
+        string.Equals(auteur, sam, StringComparison.OrdinalIgnoreCase) || await _depot.EstCoDemandeurAsync(id, sam, Ct);
+
+    /// <summary>Les co-demandeurs choisis, vérifiés auprès de l'application ; ceux déjà là sont gardés tels quels ; la
+    /// personne qui a signalé n'est jamais son propre co-demandeur.</summary>
+    private async Task<(List<Personne> Personnes, string? Refus)> PersonnesAsync(List<string>? sams, string auteur, List<Personne>? deja = null)
+    {
+        var l = new List<Personne>();
+        if (!_o.CoDemandeurs || sams is null) return (l, null);
+        foreach (var sam in sams.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.Equals(sam, auteur, StringComparison.OrdinalIgnoreCase)) continue;
+            var p = deja?.FirstOrDefault(d => string.Equals(d.Sam, sam, StringComparison.OrdinalIgnoreCase))
+                ?? (await _hote.ChercherPersonnesAsync(sam, Ct)).FirstOrDefault(x => string.Equals(x.Sam, sam, StringComparison.OrdinalIgnoreCase));
+            if (p is null) return (l, $"« {sam} » ne peut pas être ajouté : cette personne n'a pas accès à l'application.");
+            l.Add(p);
+        }
+        return l.Count > 20 ? (l, "20 co-demandeurs au plus.") : (l, null);
     }
 
     /// <summary>Captures et documents décodés et vérifiés, avec les limites du signalement (pièces gardées comprises).</summary>

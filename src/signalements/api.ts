@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { config } from './config';
 import { noterErreur } from './contexte';
 
@@ -40,7 +40,28 @@ export interface Signalement {
   lastMessageUtc: string | null;
   lastMessageFromTeam: boolean;
   lastMessageAsks: boolean;
+  // Analyse d'impact (option AnalyseImpact de l'API) : null ou absents quand l'option n'est pas active.
+  impactApport?: string | null;
+  impactChiffres?: string | null;
+  impactEcrans?: string | null;
+  impactVerification?: string | null;
+  analyseUtc?: string | null;
+  analyseBySam?: string | null;
+  /** EN_ATTENTE (à approuver par la personne qui a signalé), APPROUVE, PRECISIONS (précisions demandées). */
+  approval?: EtatAnalyse | null;
+  approvalUtc?: string | null;
+  approvalBySam?: string | null;
+  approvalNote?: string | null;
+  /** Résultat des contrôles avant / après prévus dans l'analyse. */
+  verificationDone?: string | null;
+  /** Option CoDemandeurs : null ou absent quand l'option n'est pas active. */
+  coRequesters?: Personne[] | null;
 }
+
+export interface Personne { sam: string; nom: string }
+
+export type EtatAnalyse = 'EN_ATTENTE' | 'APPROUVE' | 'PRECISIONS';
+export interface AnalyseImpact { apport: string; chiffres: string; ecrans: string; verification: string }
 
 export interface MessageEchange {
   messageId: number;
@@ -53,9 +74,15 @@ export interface MessageEchange {
   emailSubject: string | null;
   emailTo: string | null;
   files: FichierJoint[] | null;
+  /** Livraison de l'équipe gardée dans le fil : le statut posé (A_VALIDER, FIXED, REJECTED, DUPLICATE). */
+  delivery?: StatutSignalement | null;
 }
 
-export interface Moi { sam: string; nom: string | null; admin: boolean; peutSignaler: boolean }
+/** analyseImpact : l'application a activé l'analyse d'impact approuvée (blocs affichés seulement alors). */
+export interface Moi { sam: string; nom: string | null; admin: boolean; peutSignaler: boolean; analyseImpact?: boolean; coDemandeurs?: boolean; limites?: Limites }
+
+/** Tailles acceptées par le serveur, en octets. */
+export interface Limites { document: number; total: number; fichierMessage: number; message: number }
 
 export interface PieceEnvoyee { fileName: string; dataUrl: string }
 
@@ -63,6 +90,7 @@ export interface NouveauSignalement {
   type: TypeSignalement; title: string; description: string; expected: string | null;
   app: string | null; screen: string; reference: string | null; context: string;
   captures: { dataUrl: string }[]; files: PieceEnvoyee[];
+  coRequesters?: string[];
 }
 
 export interface ModificationSignalement {
@@ -70,7 +98,11 @@ export interface ModificationSignalement {
   removeAttachmentIds: number[]; captures: { dataUrl: string }[]; files: PieceEnvoyee[];
 }
 
-export interface SuiviSignalement { status: StatutSignalement; resolution: string | null; commitRef: string | null; workLog: string | null }
+export interface SuiviSignalement {
+  status: StatutSignalement; resolution: string | null; commitRef: string | null; workLog: string | null;
+  /** Option AnalyseImpact : vide = garder la vérification déjà enregistrée. */
+  verificationDone?: string | null;
+}
 
 export class ErreurSignalements extends Error {
   status: number;
@@ -148,6 +180,12 @@ export const apiSignalements = {
   suivre: (id: number, s: SuiviSignalement) => requete<Signalement>(`/api/issues/${id}`, { method: 'PUT', body: JSON.stringify(s) }),
   confirmer: (id: number, regle: boolean, commentaire?: string) =>
     requete<Signalement>(`/api/issues/${id}/confirmation`, { method: 'POST', body: JSON.stringify({ regle, commentaire: commentaire ?? null }) }),
+  analyser: (id: number, a: AnalyseImpact) => requete<Signalement>(`/api/issues/${id}/analyse`, { method: 'PUT', body: JSON.stringify(a) }),
+  approuver: (id: number, decision: 'APPROUVE' | 'PRECISIONS', compris: boolean, note: string | null) =>
+    requete<Signalement>(`/api/issues/${id}/approbation`, { method: 'POST', body: JSON.stringify({ decision, compris, note }) }),
+  personnes: (q: string) => requete<Personne[]>(`/api/issues/personnes${qs({ q })}`),
+  definirCoDemandeurs: (id: number, sams: string[]) =>
+    requete<Signalement>(`/api/issues/${id}/codemandeurs`, { method: 'PUT', body: JSON.stringify({ sams }) }),
   markdown: (id: number) => requete<string>(`/api/issues/${id}/markdown`),
   messages: (id: number) => requete<MessageEchange[]>(`/api/issues/${id}/messages`),
   ecrire: (id: number, corps: { body: string; notify: boolean; files: PieceEnvoyee[] }) =>

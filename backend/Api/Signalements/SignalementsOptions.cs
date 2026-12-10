@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 45061ee — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using Microsoft.Extensions.DependencyInjection;
 
 namespace TremblantLifecycle.Api.Signalements;
@@ -20,6 +20,17 @@ public sealed class SignalementsOptions
     public string TableMessage { get; set; } = "IssueReportMessage";
     public string TableFichierMessage { get; set; } = "IssueReportMessageFile";
 
+    /// <summary>Analyse d'impact approuvée avant de modifier (SIGNALEMENTS.md §5.2 ; GDR) : l'équipe rédige l'analyse
+    /// (apport, chiffres, écrans, vérification prévue), la personne qui a signalé l'approuve ou demande des précisions ;
+    /// « En cours », « À valider » et « Corrigé » sont refusés tant qu'elle n'est pas approuvée (sauf les questions), et
+    /// « À valider » / « Corrigé » exigent la vérification faite. Exige sql\06 ; faux par défaut (rien ne change).</summary>
+    public bool AnalyseImpact { get; set; }
+
+    /// <summary>Co-demandeurs (PO Tool #161) : la personne qui signale (ou l'équipe) ajoute des personnes qui reçoivent les mêmes
+    /// courriels, voient l'échange, répondent et peuvent cliquer « C'est réglé » (le premier clic vaut pour tous). La liste des
+    /// personnes vient de ISignalementsHote.ChercherPersonnesAsync. Exige sql\07 ; faux par défaut (rien ne change).</summary>
+    public bool CoDemandeurs { get; set; }
+
     // Signalement : 4 captures de 4 Mo ; 3 documents de 5 Mo ; 15 Mo au total.
     public int MaxCaptures { get; set; } = 4;
     public int MaxOctetsCapture { get; set; } = 4 * 1024 * 1024;
@@ -38,7 +49,7 @@ public sealed class SignalementsOptions
 public static class NomsTables
 {
     private static readonly System.Text.RegularExpressions.Regex Motif =
-        new(@"\bdbo\.(IssueReportMessageFile|IssueReportMessage|IssueReportImage|IssueReport)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"\bdbo\.(IssueReportCoRequester|IssueReportMessageFile|IssueReportMessage|IssueReportImage|IssueReport)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public static bool ParDefaut(SignalementsOptions o) =>
         o.Schema == "dbo" && o.TableSignalement == "IssueReport" && o.TableImage == "IssueReportImage"
@@ -53,6 +64,7 @@ public static class NomsTables
         "IssueReportImage" => o.TableImage,
         "IssueReportMessage" => o.TableMessage,
         "IssueReportMessageFile" => o.TableFichierMessage,
+        "IssueReportCoRequester" => "IssueReportCoRequester",
         _ => throw new ArgumentOutOfRangeException(nameof(table)),
     };
 
