@@ -1,6 +1,15 @@
 /* « Version améliorée » of the request screens. Everything is scoped to [data-look='amelioree'], except the switch
    itself: with the version « actuelle » nothing here applies. Administration keeps one single look. */
 
+/* Heading font of the improved version, embedded: the site's IIS serves no .woff/.woff2 file (404). */
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-600-normal.woff2?inline')
+    format('woff2');
+}
 /* ---------- The switch (both versions) ---------- */
 .apparence-switch {
   display: flex;

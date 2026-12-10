@@ -1,5 +1,4 @@
 import './App.css';
-import '@fontsource/barlow-semi-condensed/latin-600.css';
 import './apparence.css';
 import { useApparence } from './utils/apparence';
 import { useEffect, type ReactNode } from 'react';
