@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useState } from 'react';
 import { apiSignalements, messageErreur, type AnalyseImpact, type Signalement } from './api';
 import { rafraichir, useEnvoi } from './donnees';

@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 // Module « Signalements » — ce qu'une application importe. Voir README.md du dépôt D:\Github\Signalements.
 export { configurerSignalements, type ConfigSignalements } from './config';
 export { BoutonSignaler, useMoi, useNombreOuverts } from './BoutonSignaler';

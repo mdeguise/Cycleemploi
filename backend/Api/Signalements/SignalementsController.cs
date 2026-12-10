@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -144,7 +144,7 @@ public sealed class SignalementsController : ControllerBase
         return Ok(await _depot.ListerAsync(DepotSignalements.Filtre.DeLaPersonne(Sam, _o.CoDemandeurs), Ct));
     }
 
-    /// <summary>Tous les signalements (admin). <c>status=open</c> = Nouveau + En cours ; <c>rejected</c> = Rejeté + Doublon ;
+    /// <summary>Tous les signalements (admin). <c>status=open</c> = à traiter (Nouveau + En cours + réponses reçues du demandeur) ; <c>rejected</c> = Rejeté + Doublon ;
     /// un code ; rien = tous. <c>q</c> = mots-clés.</summary>
     [HttpGet]
     public async Task<ActionResult<IEnumerable<SignalementDto>>> Lister([FromQuery] string? status, [FromQuery] string? q)
@@ -153,7 +153,7 @@ public sealed class SignalementsController : ControllerBase
         return Ok(await _depot.ListerAsync(new DepotSignalements.Filtre().Etat(status).Recherche(q), Ct));
     }
 
-    /// <summary>Nombre de signalements à corriger (Nouveau + En cours) : la pastille du menu de l'équipe.</summary>
+    /// <summary>Nombre de signalements à traiter (Nouveau + En cours + réponses reçues) : la pastille du menu de l'équipe.</summary>
     [HttpGet("open-count")]
     public async Task<ActionResult<object>> NombreOuverts()
     {
@@ -199,7 +199,7 @@ public sealed class SignalementsController : ControllerBase
     public async Task<IActionResult> Exporter([FromQuery] string? status)
     {
         if (!await AdminAsync()) return Forbid();
-        var libelle = string.Equals(status, "open", StringComparison.OrdinalIgnoreCase) ? "À corriger (nouveaux et en cours)"
+        var libelle = string.Equals(status, "open", StringComparison.OrdinalIgnoreCase) ? "À traiter (nouveaux, en cours et réponses reçues)"
             : string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase) ? "Rejetés et doublons"
             : string.IsNullOrWhiteSpace(status) ? "Tous les signalements" : Statut.Libelle(status.Trim().ToUpperInvariant());
         var lignes = await _depot.ListerAsync(new DepotSignalements.Filtre().Etat(status), Ct);
@@ -414,10 +414,15 @@ public sealed class SignalementsController : ControllerBase
         if (entete is null) return NotFound();
 
         var sam = Sam;
-        var equipe = !await CoteDemandeurAsync(id, entete.Value.Auteur, sam);
+        var equipe = !await CoteDemandeurAsync(id, entete.Value.Auteur, sam)
+            && (_o.Equipe.Count == 0 || _o.Equipe.Contains(sam, StringComparer.OrdinalIgnoreCase));
         var m = await _depot.AjouterMessageAsync(id, equipe, "APP", sam, Couper(await NomAsync(sam), 200), texte, null, null, null, null, pieces, Ct);
         await _hote.JournaliserAsync("Issue.Message", id, $"Message au signalement #{id} par {m.AuthorName} ({(equipe ? "équipe" : "demandeur")})"
             + (pieces.Count > 0 ? $", {pieces.Count} pièce(s) jointe(s) : {string.Join(", ", pieces.Select(p => p.Nom))}" : ""), Ct);
+        // Une réponse du demandeur sur un correctif « À valider », sans « réglé / pas réglé » : elle ne doit pas rester en
+        // plan. Le signalement revient « En cours », dans la file de l'équipe (et des outils qui lisent status=open).
+        if (!equipe && entete.Value.Statut == Statut.AValider && await _depot.RendreAEquipeAsync(id, Ct))
+            await _hote.JournaliserAsync("Issue.Status", id, $"Signalement #{id} : réponse du demandeur sur « À valider » → En cours", Ct);
         if (e.Notify != false)
         {
             var s = (await _depot.LireAsync(id, Ct))!;

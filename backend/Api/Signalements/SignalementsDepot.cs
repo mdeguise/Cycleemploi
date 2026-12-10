@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.Data;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -97,10 +97,12 @@ public sealed class DepotSignalements
             return f;
         }
 
-        /// <summary>open = Nouveau + En cours ; rejected = Rejeté + Doublon ; un code ; vide = tous.</summary>
+        /// <summary>open = à traiter par l'équipe : Nouveau + En cours, et tout signalement dont le demandeur a répondu depuis
+        /// le dernier traitement (une réponse sur « À valider » ou après la fermeture ne se perd plus) ; rejected = Rejeté +
+        /// Doublon ; un code ; vide = tous.</summary>
         public Filtre Etat(string? etat)
         {
-            if (string.Equals(etat, "open", StringComparison.OrdinalIgnoreCase)) Sql.Append(" AND i.[Status] IN ('NEW', 'IN_PROGRESS')");
+            if (string.Equals(etat, "open", StringComparison.OrdinalIgnoreCase)) Sql.Append($" AND {AtraiterSql}");
             else if (string.Equals(etat, "rejected", StringComparison.OrdinalIgnoreCase)) Sql.Append(" AND i.[Status] IN ('REJECTED', 'DUPLICATE')");
             else if (!string.IsNullOrWhiteSpace(etat)) Et("i.[Status] = {0}", SqlDbType.VarChar, etat.Trim().ToUpperInvariant());
             return this;
@@ -140,12 +142,26 @@ public sealed class DepotSignalements
         }
     }
 
+    /// <summary>Le dernier message vient du demandeur et suit le dernier traitement (HandledUtc). 5 s de marge : « C'est
+    /// réglé » / « Ce n'est pas réglé » est inscrit avec le changement de statut, à la seconde près. Sur l'alias « i ».</summary>
+    internal const string ReponseRecueSql = @"EXISTS (SELECT 1 FROM (SELECT TOP (1) rr.FromTeam, rr.CreatedUtc FROM dbo.IssueReportMessage rr
+        WHERE rr.IssueId = i.IssueId ORDER BY rr.CreatedUtc DESC, rr.MessageId DESC) d
+        WHERE d.FromTeam = 0 AND (i.HandledUtc IS NULL OR d.CreatedUtc > DATEADD(SECOND, 5, i.HandledUtc)))";
+
+    /// <summary>À traiter par l'équipe : Nouveau, En cours, ou une réponse du demandeur reçue (quel que soit le statut).</summary>
+    internal const string AtraiterSql = "(i.[Status] IN ('NEW', 'IN_PROGRESS') OR " + ReponseRecueSql + ")";
+
     private const string Colonnes = @"i.IssueId, i.CreatedUtc, i.CreatedBySam, i.CreatedByName, i.App, i.[Type], i.Title, i.[Description],
        i.Expected, i.Screen, i.Reference, i.Context, i.[Status], i.Resolution, i.CommitRef, i.HandledUtc, i.HandledBySam, i.WorkLog,
        i.LastEditedUtc, i.EditedSinceReview,
        (SELECT COUNT(*) FROM dbo.IssueReportMessage cm WHERE cm.IssueId = i.IssueId) AS MessageCount,
        lm.CreatedUtc AS LastMessageUtc, CAST(ISNULL(lm.FromTeam, 0) AS bit) AS LastMessageFromTeam,
-       CAST(CASE WHEN CHARINDEX(N'?', lm.Body) > 0 AND ISNULL(lm.ExternalId, N'') NOT LIKE N'livraison:%' THEN 1 ELSE 0 END AS bit) AS LastMessageAsks";
+       -- Une question posée par l'équipe DEPUIS le dernier message du demandeur (pas seulement dans le dernier message :
+       -- un complément sans « ? » ne l'efface pas). Le « ?issue=12 » d'un lien n'est pas une question.
+       CAST(CASE WHEN lm.FromTeam = 1 AND EXISTS (SELECT 1 FROM dbo.IssueReportMessage q WHERE q.IssueId = i.IssueId AND q.FromTeam = 1
+                 AND ISNULL(q.ExternalId, N'') NOT LIKE N'livraison:%' AND CHARINDEX(N'?', REPLACE(q.Body, N'?issue=', N'')) > 0
+                 AND NOT EXISTS (SELECT 1 FROM dbo.IssueReportMessage r WHERE r.IssueId = i.IssueId AND r.FromTeam = 0 AND r.CreatedUtc >= q.CreatedUtc))
+            THEN 1 ELSE 0 END AS bit) AS LastMessageAsks";
 
     // Lues seulement avec l'option AnalyseImpact (sql\06), à la suite (positions 24 à 34).
     private const string ColonnesAnalyse = @",
@@ -216,8 +232,19 @@ ORDER BY c.IssueId, c.Name;" : "")}");
     {
         await using var cn = await OuvrirAsync(ct);
         await using var cmd = cn.CreateCommand();
-        cmd.CommandText = NomsTables.Appliquer(_o, "SELECT COUNT(*) FROM dbo.IssueReport WHERE [Status] IN ('NEW', 'IN_PROGRESS')");
+        cmd.CommandText = NomsTables.Appliquer(_o, $"SELECT COUNT(*) FROM dbo.IssueReport i WHERE {AtraiterSql}");
         return (int)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
+    /// <summary>Le demandeur écrit sur un correctif « À valider » sans dire si c'est réglé : le signalement revient
+    /// « En cours », chez l'équipe, pour qu'elle traite la réponse (Carol, 2026-12-10). HandledUtc est gardé : la
+    /// réponse reste « reçue depuis le traitement ». False si le signalement n'était pas « À valider ».</summary>
+    public async Task<bool> RendreAEquipeAsync(int id, CancellationToken ct)
+    {
+        await using var cn = await OuvrirAsync(ct);
+        await using var cmd = Commande(cn, "UPDATE dbo.IssueReport SET [Status] = 'IN_PROGRESS' WHERE IssueId = @id AND [Status] = 'A_VALIDER'",
+            ("@id", SqlDbType.Int, id));
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 
     /// <summary>Auteur et état, pour les contrôles d'accès ; null si le signalement n'existe pas. Approval et

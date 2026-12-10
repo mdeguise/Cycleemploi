@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 namespace TremblantLifecycle.Api.Signalements;
 
 // Les noms JSON (camelCase) sont ceux que lisent les SPA, tools\signalements.ps1 des applications et la copie

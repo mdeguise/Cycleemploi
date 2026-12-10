@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiSignalements, messageErreur, type MessageEchange, type Moi, type PieceEnvoyee, type Signalement, type StatutSignalement } from './api';
 import { rafraichir, useDonnees, useEnvoi } from './donnees';
@@ -38,8 +38,10 @@ function resolutionAncienne(s: Signalement | undefined, lignes: MessageEchange[]
  * courriels consignés ; puis les actions attendues (<actions>) et la zone de réponse. Pièces jointes (bouton « Joindre », glisser-déposer, Ctrl+V d'une image). Écrire ici
  * avise l'autre côté par courriel (case décochable) ; la réponse reste dans le signalement, pas dans une boîte courriel.
  */
-export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalement, actions, onEnvoye, montrerDernier }: {
+export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalement, actions, onEnvoye, montrerDernier, sansReponse }: {
   issueId: number;
+  /** Pas de zone de réponse libre : la personne doit choisir dans <actions> (correctif « À valider » : réglé ou pas). */
+  sansReponse?: boolean;
   /** Pour placer la résolution des signalements livrés avant la chronologie. */
   signalement?: Signalement;
   /** Ce que la personne a à faire, après le dernier événement. */
@@ -136,7 +138,7 @@ export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalemen
       ])}
       {ancienne && ancienne.position === lignes.length && blocAncienne}
       {actions}
-      <div className={`sig-msg-form${depot ? ' depot' : ''}`}
+      {!sansReponse && (<div className={`sig-msg-form${depot ? ' depot' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDepot(true); }} onDragLeave={() => setDepot(false)}
         onDrop={(e) => { e.preventDefault(); setDepot(false); void ajouter(Array.from(e.dataTransfer.files)); }}>
         <textarea rows={compact ? 2 : 3} value={texte} maxLength={8000} onChange={(e) => setTexte(e.target.value)} aria-label="Votre réponse"
@@ -179,7 +181,7 @@ export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalemen
           {envoi.erreur != null && <span className="sig-err-text" role="alert">{messageErreur(envoi.erreur)}</span>}
         </div>
         {!clavier && <div className="sig-muted" style={{ marginTop: '.25rem' }}>Jusqu’à {MAX_FICHIERS} fichiers de {mo(limites.fichierMessage)} ({mo(limites.message)} au total) : images, PDF, Word, Excel, CSV, texte (.txt).</div>}
-      </div>
+      </div>)}
     </div>
   );
 }

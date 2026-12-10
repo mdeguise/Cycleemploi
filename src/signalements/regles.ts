@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import type { Signalement, StatutSignalement, TypeSignalement } from './api';
 
 // Les règles du processus commun (vm-trm-live-infra\SIGNALEMENTS.md) et les libellés français.
@@ -13,12 +13,13 @@ export const estOuvert = (st: StatutSignalement) => st === 'NEW' || st === 'IN_P
 
 export const temps = (iso: string | null | undefined) => (iso ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`) : NaN);
 
-/** La personne a écrit après le dernier changement d'état, et personne ne lui a répondu depuis. */
+/** La personne a écrit après le dernier changement d'état, et personne ne lui a répondu depuis. 5 s de marge, comme le
+ * serveur : « C'est réglé » est inscrit avec le changement de statut, à la seconde près — ce n'est pas une réponse. */
 export function repliedSince(s: Signalement): boolean {
   if ((s.messageCount ?? 0) === 0 || s.lastMessageFromTeam) return false;
   const traite = temps(s.handledUtc);
   const dernier = temps(s.lastMessageUtc);
-  return Number.isNaN(traite) || Number.isNaN(dernier) || dernier > traite;
+  return Number.isNaN(traite) || Number.isNaN(dernier) || dernier > traite + 5000;
 }
 
 /**

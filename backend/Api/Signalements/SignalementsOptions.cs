@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using Microsoft.Extensions.DependencyInjection;
 
 namespace TremblantLifecycle.Api.Signalements;
@@ -30,6 +30,11 @@ public sealed class SignalementsOptions
     /// courriels, voient l'échange, répondent et peuvent cliquer « C'est réglé » (le premier clic vaut pour tous). La liste des
     /// personnes vient de ISignalementsHote.ChercherPersonnesAsync. Exige sql\07 ; faux par défaut (rien ne change).</summary>
     public bool CoDemandeurs { get; set; }
+
+    /// <summary>Les comptes (SamAccountName) de l'équipe qui corrige (PO Tool #188). Vide (défaut) : tout administrateur qui
+    /// n'a pas signalé écrit « du côté de l'équipe ». Rempli : seuls ces comptes sont l'équipe — un autre administrateur
+    /// qui répond sur le signalement d'un collègue compte comme un demandeur, et sa réponse reste « à traiter ».</summary>
+    public List<string> Equipe { get; set; } = new();
 
     // Signalement : 4 captures de 4 Mo ; 3 documents de 5 Mo ; 15 Mo au total.
     public int MaxCaptures { get; set; } = 4;

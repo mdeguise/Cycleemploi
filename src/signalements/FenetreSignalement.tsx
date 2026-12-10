@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 837cb4d — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useRef, useState } from 'react';
 import { apiSignalements, messageErreur, type Moi, type Personne, type Signalement, type StatutSignalement, type TypeSignalement } from './api';
 import { ChoixPersonnes, CoDemandeurs } from './CoDemandeurs';
@@ -447,6 +447,7 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
         <Original s={s} mien={auteur} />
         <FilEchange issueId={s.issueId} signalement={s} nomDemandeur={s.createdByName ?? s.createdBySam} compact clavier={clavier}
           montrerDernier={turnOf(s) === 'vous'} onEnvoye={() => suivant(s.issueId)}
+          sansReponse={s.status === 'A_VALIDER' && !analyseAApprouver(s) && !repliedSince(s)}
           actions={<>
             {auteur && <AnalyseDemandeur s={s} />}
             {s.status === 'A_VALIDER' && !analyseAApprouver(s) && <ConfirmerCorrectif issueId={s.issueId} clavier={clavier} onFait={() => suivant(s.issueId)} />}
@@ -457,37 +458,44 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
   );
 }
 
-/** « C'est réglé » / « Ce n'est pas réglé » sur un correctif livré. « C'est réglé » ferme le signalement ; « Ce n'est pas
- * réglé » ouvre d'abord la zone de précision (PO Tool #137), puis renvoie le signalement à l'équipe avec ce texte. */
+/** « C'est réglé » / « Ce n'est pas réglé » sur un correctif livré : le choix est obligatoire, avec un commentaire
+ * (facultatif si c'est réglé, obligatoire sinon — PO Tool #137). Sur « À valider », c'est le seul moyen de répondre : la zone
+ * de réponse libre est masquée (Carol, 2026-12-10 : une réponse sans décision restait en plan). « C'est réglé » ferme le
+ * signalement ; « Ce n'est pas réglé » le renvoie à l'équipe avec le commentaire. */
 export function ConfirmerCorrectif({ issueId, onFait, clavier }: { issueId: number; onFait?: () => void; clavier?: RenduClavier }) {
-  const [precision, setPrecision] = useState(false);
+  const [choix, setChoix] = useState<null | 'regle' | 'pasRegle'>(null);
   const [texte, setTexte] = useState('');
   const envoi = useEnvoi((regle: boolean, commentaire?: string) => apiSignalements.confirmer(issueId, regle, commentaire), () => {
-    setPrecision(false); setTexte('');
+    setChoix(null); setTexte('');
     rafraichir('issues');
     rafraichir(`issue-thread:${issueId}`);
     onFait?.();
   });
   const erreur = envoi.erreur != null && <span className="sig-err-text" role="alert">{messageErreur(envoi.erreur)}</span>;
-  if (precision)
+  if (choix) {
+    const regle = choix === 'regle';
     return (
       <div className="sig-confirm sig-precision">
-        <label className="sig-label" htmlFor={`sig-precision-${issueId}`}>Qu’est-ce qui ne va pas encore ?</label>
+        <label className="sig-label" htmlFor={`sig-precision-${issueId}`}>
+          {regle ? <>C’est réglé. Un commentaire ? <span className="sig-muted">(facultatif)</span></> : 'Ce n’est pas réglé : qu’est-ce qui ne va pas encore ?'}
+        </label>
         <textarea id={`sig-precision-${issueId}`} rows={3} autoFocus={!clavier} maxLength={8000} value={texte} onChange={(e) => setTexte(e.target.value)} />
         {clavier?.(texte, setTexte)}
-        <button type="button" className="sig-btn" disabled={envoi.enCours || !texte.trim()} onClick={() => void envoi.lancer(false, texte.trim())}>
-          {envoi.enCours ? 'Envoi…' : 'Envoyer à l’équipe'}
+        <button type="button" className={`sig-btn${regle ? ' ok' : ''}`} disabled={envoi.enCours || (!regle && !texte.trim())}
+          onClick={() => void envoi.lancer(regle, texte.trim() || undefined)}>
+          {envoi.enCours ? 'Envoi…' : regle ? '✓ Confirmer : c’est réglé' : 'Envoyer à l’équipe'}
         </button>
-        <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setPrecision(false)}>Annuler</button>
-        <span className="sig-muted">Pour joindre une capture, écrivez plutôt dans la zone de réponse ci-dessous.</span>
+        <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setChoix(null)}>Annuler</button>
+        {!regle && <span className="sig-muted">Une capture à joindre ? Envoyez d’abord : le signalement revient à l’équipe et la zone de réponse de l’échange réapparaît.</span>}
         {erreur}
       </div>
     );
+  }
   return (
     <div className="sig-confirm">
-      <span><strong>Le correctif est livré.</strong> Vérifiez, puis répondez :</span>
-      <button type="button" className="sig-btn ok" disabled={envoi.enCours} onClick={() => void envoi.lancer(true)}>✓ C’est réglé</button>
-      <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setPrecision(true)}>Ce n’est pas réglé</button>
+      <span><strong>Le correctif est livré.</strong> Vérifiez, puis choisissez :</span>
+      <button type="button" className="sig-btn ok" disabled={envoi.enCours} onClick={() => setChoix('regle')}>✓ C’est réglé</button>
+      <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setChoix('pasRegle')}>Ce n’est pas réglé</button>
       {erreur}
     </div>
   );
