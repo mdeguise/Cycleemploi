@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -280,6 +280,7 @@ public sealed class SignalementsController : ControllerBase
     /// En cours (retour à l'équipe). Inscrit dans l'échange ; l'équipe est avisée. La personne qui a signalé répond, ou un
     /// co-demandeur : le premier clic vaut pour tous.</summary>
     [HttpPost("{id:int}/confirmation")]
+    [RequestSizeLimit(40 * 1024 * 1024)]
     public async Task<ActionResult<SignalementDto>> Confirmer(int id, [FromBody] ConfirmationEntree e)
     {
         var entete = await _depot.EnteteAsync(id, Ct);
@@ -291,7 +292,9 @@ public sealed class SignalementsController : ControllerBase
         var commentaire = (e.Commentaire ?? string.Empty).Trim();
         if (commentaire.Length > 8000) return Refus("Commentaire trop long (8 000 caractères au plus).");
         var corps = (e.Regle ? "C'est réglé." : "Ce n'est pas réglé.") + (commentaire.Length > 0 ? $"\n{commentaire}" : "");
-        var mid = await _depot.ConfirmerAsync(id, e.Regle ? Statut.Corrige : Statut.EnCours, sam, Couper(await NomAsync(sam), 200), corps, Ct);
+        var (pieces, refus) = LirePieces(e.Files);
+        if (refus is not null) return Refus(refus);
+        var mid = await _depot.ConfirmerAsync(id, e.Regle ? Statut.Corrige : Statut.EnCours, sam, Couper(await NomAsync(sam), 200), corps, pieces, Ct);
         if (mid is null) return Refus("Ce signalement n'attend plus de confirmation : quelqu'un vient d'y répondre.");
         var s = (await _depot.LireAsync(id, Ct))!;
         await _hote.JournaliserAsync("Issue.Confirm", id,
@@ -398,16 +401,8 @@ public sealed class SignalementsController : ControllerBase
     {
         if (!await PeutVoirAsync(id)) return Forbid();
         var texte = (e.Body ?? string.Empty).Trim();
-        var donnees = e.Files ?? new List<FichierEntree>();
-        if (donnees.Count > _o.MaxFichiersMessage) return Refus($"{_o.MaxFichiersMessage} fichiers au plus par message.");
-        var pieces = new List<DepotSignalements.Piece>();
-        foreach (var f in donnees)
-        {
-            var d = PiecesJointes.Fichier(f.FileName, f.DataUrl, PiecesJointes.TypesMessage, _o.MaxOctetsFichierMessage, out var erreur);
-            if (d is null) return Refus(erreur);
-            pieces.Add(new DepotSignalements.Piece(d.Value.Mime, d.Value.Nom, d.Value.Octets));
-        }
-        if (pieces.Sum(p => (long)p.Octets.Length) > _o.MaxOctetsMessage) return Refus($"Les pièces jointes dépassent {PiecesJointes.Kb(_o.MaxOctetsMessage)} au total.");
+        var (pieces, refus) = LirePieces(e.Files);
+        if (refus is not null) return Refus(refus);
         if (texte.Length == 0 && pieces.Count == 0) return Refus("Écrivez un message ou joignez un fichier.");
         if (texte.Length > 8000) return Refus("Message trop long (8 000 caractères au plus).");
         var entete = await _depot.EnteteAsync(id, Ct);
@@ -430,6 +425,23 @@ public sealed class SignalementsController : ControllerBase
             if (!equipe) await _courriels.AuxAutresDemandeursAsync(s, m, LienDemandeur(s.App, id), Ct);
         }
         return Ok(m);
+    }
+
+    /// <summary>Les pièces jointes d'une réponse (message ou confirmation) : nombre, type, contenu et tailles.</summary>
+    private (List<DepotSignalements.Piece> Pieces, string? Refus) LirePieces(List<FichierEntree>? donnees)
+    {
+        var pieces = new List<DepotSignalements.Piece>();
+        if (donnees is null) return (pieces, null);
+        if (donnees.Count > _o.MaxFichiersMessage) return (pieces, $"{_o.MaxFichiersMessage} fichiers au plus par message.");
+        foreach (var f in donnees)
+        {
+            var d = PiecesJointes.Fichier(f.FileName, f.DataUrl, PiecesJointes.TypesMessage, _o.MaxOctetsFichierMessage, out var erreur);
+            if (d is null) return (pieces, erreur);
+            pieces.Add(new DepotSignalements.Piece(d.Value.Mime, d.Value.Nom, d.Value.Octets));
+        }
+        return pieces.Sum(p => (long)p.Octets.Length) > _o.MaxOctetsMessage
+            ? (pieces, $"Les pièces jointes dépassent {PiecesJointes.Kb(_o.MaxOctetsMessage)} au total.")
+            : (pieces, null);
     }
 
     /// <summary>Consigne dans le fil un courriel envoyé ou reçu hors de l'application (admin). Le même courriel (même

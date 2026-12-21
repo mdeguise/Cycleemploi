@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 /**
  * Réglages du module « Signalements » pour une SPA. Appeler configurerSignalements(...) une fois, au démarrage
  * (main.tsx), avant d'afficher un composant du module.
@@ -17,6 +17,11 @@ export interface ConfigSignalements {
   /** Lien vers l'objet nommé dans la référence d'un signalement (« OffreId 12 » → « #/offres/12 ») ; null = texte seul.
    *  Affiché dans l'écran de l'équipe, à côté de l'écran du signalement (Prix RTP : « ouvrir l'offre »). */
   lienReference?: (reference: string) => { href: string; libelle?: string } | null;
+  /** « C'est réglé » ferme en un seul clic, sans boîte de commentaire (PO Tool #191). */
+  regleEnUnClic?: boolean;
+  /** « Mes signalements » : bouton « Suivant », en bas à droite, qui passe au prochain signalement attendant la personne
+   *  sans rien enregistrer (PO Tool #199). */
+  boutonSuivant?: boolean;
 }
 
 let courante: ConfigSignalements | null = null;

@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import type { Signalement, StatutSignalement, TypeSignalement } from './api';
 
 // Les règles du processus commun (vm-trm-live-infra\SIGNALEMENTS.md) et les libellés français.

@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 using System.Data;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -458,7 +458,7 @@ WHERE IssueId = @id AND Approval = 'EN_ATTENTE'",
 
     /// <summary>La réponse du demandeur à un correctif livré : statut et message dans l'échange, ensemble. Null si le
     /// signalement n'est plus « À valider » (un autre demandeur a répondu entre-temps : le premier clic vaut pour tous).</summary>
-    public async Task<int?> ConfirmerAsync(int id, string statut, string sam, string? nom, string corps, CancellationToken ct)
+    public async Task<int?> ConfirmerAsync(int id, string statut, string sam, string? nom, string corps, IReadOnlyList<Piece> pieces, CancellationToken ct)
     {
         await using var cn = await OuvrirAsync(ct);
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
@@ -469,6 +469,7 @@ WHERE IssueId = @id AND Approval = 'EN_ATTENTE'",
             if (await upd.ExecuteNonQueryAsync(ct) != 1) { await tx.RollbackAsync(ct); return null; }
         }
         var mid = await InsererMessageAsync(cn, tx, id, false, "APP", sam, nom, corps, null, null, null, null, ct);
+        await InsererPiecesAsync(cn, tx, mid, pieces, ct);
         await tx.CommitAsync(ct);
         return mid;
     }
@@ -513,19 +514,22 @@ WHERE m.IssueId = @id ORDER BY f.FileId;", ("@id", SqlDbType.Int, id));
         await using var cn = await OuvrirAsync(ct);
         await using var tx = (SqlTransaction)await cn.BeginTransactionAsync(ct);
         var mid = await InsererMessageAsync(cn, tx, id, equipe, canal, sam, nom, corps, sujet, a, externe, quandUtc, ct);
-        var fichiers = new List<FichierDto>();
+        await InsererPiecesAsync(cn, tx, mid, pieces, ct);
+        await tx.CommitAsync(ct);
+        return (await MessagesAsync(id, ct)).First(m => m.MessageId == mid);
+    }
+
+    private async Task InsererPiecesAsync(SqlConnection cn, SqlTransaction tx, int mid, IReadOnlyList<Piece> pieces, CancellationToken ct)
+    {
         foreach (var p in pieces)
         {
             await using var cmd = Commande(cn, @"
-INSERT dbo.IssueReportMessageFile (MessageId, FileName, MimeType, Size, Content) VALUES (@m, @nom, @mime, @taille, @contenu);
-SELECT CAST(SCOPE_IDENTITY() AS int);",
+INSERT dbo.IssueReportMessageFile (MessageId, FileName, MimeType, Size, Content) VALUES (@m, @nom, @mime, @taille, @contenu);",
                 ("@m", SqlDbType.Int, mid), ("@nom", SqlDbType.NVarChar, p.Nom ?? "fichier"), ("@mime", SqlDbType.NVarChar, p.Mime),
                 ("@taille", SqlDbType.Int, p.Octets.Length), ("@contenu", SqlDbType.VarBinary, p.Octets));
             cmd.Transaction = tx;
-            fichiers.Add(new FichierDto((int)(await cmd.ExecuteScalarAsync(ct))!, p.Nom ?? "fichier", p.Mime, p.Octets.Length));
+            await cmd.ExecuteNonQueryAsync(ct);
         }
-        await tx.CommitAsync(ct);
-        return (await MessagesAsync(id, ct)).First(m => m.MessageId == mid);
     }
 
     private async Task<int> InsererMessageAsync(SqlConnection cn, SqlTransaction tx, int id, bool equipe, string canal, string? sam, string? nom,

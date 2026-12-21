@@ -1,4 +1,4 @@
-// Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1).
+// Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1).
 namespace TremblantLifecycle.Api.Signalements;
 
 // Les noms JSON (camelCase) sont ceux que lisent les SPA, tools\signalements.ps1 des applications et la copie
@@ -69,7 +69,7 @@ public sealed record AnalyseEntree(string? Apport, string? Chiffres, string? Ecr
 public sealed record ApprobationEntree(string? Decision, bool Compris, string? Note);
 
 /// <summary>« C'est réglé » (Regle = true) ou « Ce n'est pas réglé ».</summary>
-public sealed record ConfirmationEntree(bool Regle, string? Commentaire);
+public sealed record ConfirmationEntree(bool Regle, string? Commentaire, List<FichierEntree>? Files = null);
 
 /// <summary>Notify = aviser l'autre côté par courriel (vrai par défaut).</summary>
 public sealed record MessageEntree(string? Body, bool? Notify, List<FichierEntree>? Files);

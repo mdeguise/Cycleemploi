@@ -1,5 +1,5 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
-import { useEffect, useRef, useState } from 'react';
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiSignalements, messageErreur, type Moi, type Personne, type Signalement, type StatutSignalement, type TypeSignalement } from './api';
 import { ChoixPersonnes, CoDemandeurs } from './CoDemandeurs';
 import { config } from './config';
@@ -7,6 +7,7 @@ import { decrireEcran, instantane, referenceCourante } from './contexte';
 import { useDialogue } from './Dialogue';
 import { rafraichir, useDonnees, useEnvoi } from './donnees';
 import { FilEchange, type RenduClavier } from './FilEchange';
+import { ListePieces, MAX_FICHIERS, useColler, usePieces } from './pieces';
 import { AnalyseDemandeur } from './AnalyseImpact';
 import { LIBELLE_STATUT, LIBELLE_TYPE, LIMITES, mo, analyseAApprouver, dateHeure, estOuvert, lireDataUrl, repliedSince, statutDemandeur, taille, turnOf, waitingForMe } from './regles';
 import './signalements.css';
@@ -378,12 +379,16 @@ export function Original({ s, mien = true }: { s: Signalement; mien?: boolean })
 /** Les signalements de la personne (et ceux où elle est co-demandeur) : la liste à gauche, les siens à traiter en haut ;
  * à droite le dossier dans l'ordre des événements, les actions après le dernier. Après une réponse, le suivant qui
  * attend la personne s'ouvre de lui-même. */
+const GROUPES = ['À confirmer : réglé ou pas', 'À répondre', 'Chez l’équipe', 'Réglés et fermés'];
+
 function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | null; onModifier: (s: Signalement) => void; clavier?: RenduClavier }) {
   const q = useDonnees<Signalement[]>('issues:mine', apiSignalements.mes);
   const moi = useDonnees<Moi>('issues:moi', apiSignalements.moi);
   const [choisi, setChoisi] = useState<number | null>(ouvert);
   const [avis, setAvis] = useState<string | null>(null);
-  const ordre = (s: Signalement) => (turnOf(s) === 'vous' ? 0 : turnOf(s) === 'equipe' ? 1 : 2);
+  // Les correctifs à confirmer d'abord : ce sont eux qui portent « C'est réglé / Ce n'est pas réglé » (Carol, 2026-12-10 : sous
+  // les questions, ils étaient hors de vue et la personne cherchait les boutons sur une question).
+  const ordre = (s: Signalement) => (turnOf(s) === 'vous' ? (s.status === 'A_VALIDER' ? 0 : 1) : turnOf(s) === 'equipe' ? 2 : 3);
   const lignes = [...(q.data ?? [])].sort((a, b) => ordre(a) - ordre(b));
   const premier = lignes[0]?.issueId ?? null;
   useEffect(() => { if (choisi === null && premier !== null) setChoisi(premier); }, [choisi, premier]);
@@ -401,6 +406,10 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
   const auteur = !!sam && s.createdBySam.toLowerCase() === sam;
 
   function choisir(id: number) { setChoisi(id); setAvis(null); }
+  // « Suivant » : le prochain qui attend la personne, dans l'ordre de la liste, en revenant au début après le dernier
+  // (« à répondre » puis « à confirmer »). Rien n'est enregistré : celui qu'on quitte reste en attente.
+  const rang = aMoi.findIndex((x) => x.issueId === s.issueId);
+  const apres = config().boutonSuivant ? (aMoi[rang + 1] ?? aMoi.find((x) => x.issueId !== s.issueId)) : undefined;
   // La personne vient de répondre au signalement <id> qui l'attendait : ouvrir le suivant, dans l'ordre de la liste.
   function suivant(id: number) {
     const i = aMoi.findIndex((x) => x.issueId === id);
@@ -419,8 +428,11 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
           {aMoi.length === 0 ? 'Rien n’attend votre réponse.' : `${aMoi.length} signalement(s) attendent votre réponse (en haut).`} Dès que vous répondez, le signalement passe « Chez l’équipe ».
         </p>
         <ul className="sig-list">
-          {lignes.map((x) => (
-            <li key={x.issueId} id={`sig-mine-${x.issueId}`} className={x.issueId === s.issueId ? 'selected' : ''} onClick={() => choisir(x.issueId)}
+          {lignes.map((x, i) => (<Fragment key={x.issueId}>
+            {(i === 0 || ordre(lignes[i - 1]) !== ordre(x)) && (
+              <li className="sig-groupe" role="presentation">{GROUPES[ordre(x)]} ({lignes.filter((y) => ordre(y) === ordre(x)).length})</li>
+            )}
+            <li id={`sig-mine-${x.issueId}`} className={x.issueId === s.issueId ? 'selected' : ''} onClick={() => choisir(x.issueId)}
               role="button" tabIndex={0} aria-current={x.issueId === s.issueId ? 'true' : undefined}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(x.issueId); } }}>
               <span className="sig-no">#{x.issueId}</span>
@@ -430,7 +442,7 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
               </span>
               <PastilleDemandeur s={x} />
             </li>
-          ))}
+          </Fragment>))}
         </ul>
       </div>
       <div className="sig-mine-detail" key={s.issueId}>
@@ -450,9 +462,18 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
           sansReponse={s.status === 'A_VALIDER' && !analyseAApprouver(s) && !repliedSince(s)}
           actions={<>
             {auteur && <AnalyseDemandeur s={s} />}
+            {s.status !== 'A_VALIDER' && !analyseAApprouver(s) && turnOf(s) === 'vous' && (
+              <p className="sig-muted">L’équipe attend votre réponse : écrivez-la ci-dessous. « C’est réglé » et « Ce n’est pas réglé » paraissent seulement sur un correctif livré.</p>
+            )}
             {s.status === 'A_VALIDER' && !analyseAApprouver(s) && <ConfirmerCorrectif issueId={s.issueId} clavier={clavier} onFait={() => suivant(s.issueId)} />}
             {repliedSince(s) && turnOf(s) === 'equipe' && <p className="sig-muted">La réponse est enregistrée : c’est à l’équipe de la traiter.</p>}
           </>} />
+        {apres && (
+          <div className="sig-suivant">
+            <button type="button" className="sig-btn sec" title="Passer au prochain sans répondre : celui-ci reste en attente"
+              onClick={() => choisir(apres.issueId)}>Suivant →</button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -465,8 +486,12 @@ function MesSignalements({ ouvert, onModifier, clavier }: { ouvert: number | nul
 export function ConfirmerCorrectif({ issueId, onFait, clavier }: { issueId: number; onFait?: () => void; clavier?: RenduClavier }) {
   const [choix, setChoix] = useState<null | 'regle' | 'pasRegle'>(null);
   const [texte, setTexte] = useState('');
-  const envoi = useEnvoi((regle: boolean, commentaire?: string) => apiSignalements.confirmer(issueId, regle, commentaire), () => {
-    setChoix(null); setTexte('');
+  const pieces = usePieces(useDonnees<Moi>('issues:moi', apiSignalements.moi).data?.limites ?? LIMITES);
+  const entree = useRef<HTMLInputElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
+  useColler(zone, choix !== null, pieces.ajouter, true);
+  const envoi = useEnvoi((regle: boolean, commentaire?: string) => apiSignalements.confirmer(issueId, regle, commentaire, pieces.aEnvoyer()), () => {
+    setChoix(null); setTexte(''); pieces.vider();
     rafraichir('issues');
     rafraichir(`issue-thread:${issueId}`);
     onFait?.();
@@ -475,18 +500,24 @@ export function ConfirmerCorrectif({ issueId, onFait, clavier }: { issueId: numb
   if (choix) {
     const regle = choix === 'regle';
     return (
-      <div className="sig-confirm sig-precision">
+      <div ref={zone} className="sig-confirm sig-precision" onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); void pieces.ajouter(Array.from(e.dataTransfer.files)); }}>
         <label className="sig-label" htmlFor={`sig-precision-${issueId}`}>
           {regle ? <>C’est réglé. Un commentaire ? <span className="sig-muted">(facultatif)</span></> : 'Ce n’est pas réglé : qu’est-ce qui ne va pas encore ?'}
         </label>
         <textarea id={`sig-precision-${issueId}`} rows={3} autoFocus={!clavier} maxLength={8000} value={texte} onChange={(e) => setTexte(e.target.value)} />
         {clavier?.(texte, setTexte)}
+        <div className="sig-joint"><ListePieces pieces={pieces} /></div>
         <button type="button" className={`sig-btn${regle ? ' ok' : ''}`} disabled={envoi.enCours || (!regle && !texte.trim())}
           onClick={() => void envoi.lancer(regle, texte.trim() || undefined)}>
           {envoi.enCours ? 'Envoi…' : regle ? '✓ Confirmer : c’est réglé' : 'Envoyer à l’équipe'}
         </button>
-        <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setChoix(null)}>Annuler</button>
-        {!regle && <span className="sig-muted">Une capture à joindre ? Envoyez d’abord : le signalement revient à l’équipe et la zone de réponse de l’échange réapparaît.</span>}
+        {!clavier && (
+          <button type="button" className="sig-btn sec" disabled={envoi.enCours || pieces.fichiers.length >= MAX_FICHIERS} onClick={() => entree.current?.click()}>Joindre</button>
+        )}
+        <input ref={entree} type="file" multiple hidden onChange={(e) => { void pieces.ajouter(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+        <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => { setChoix(null); pieces.vider(); }}>Annuler</button>
+        {!clavier && <span className="sig-muted">Ctrl+V colle une capture.</span>}
         {erreur}
       </div>
     );
@@ -494,7 +525,8 @@ export function ConfirmerCorrectif({ issueId, onFait, clavier }: { issueId: numb
   return (
     <div className="sig-confirm">
       <span><strong>Le correctif est livré.</strong> Vérifiez, puis choisissez :</span>
-      <button type="button" className="sig-btn ok" disabled={envoi.enCours} onClick={() => setChoix('regle')}>✓ C’est réglé</button>
+      <button type="button" className="sig-btn ok" disabled={envoi.enCours}
+        onClick={() => { if (config().regleEnUnClic) void envoi.lancer(true, undefined); else setChoix('regle'); }}>✓ C’est réglé</button>
       <button type="button" className="sig-btn sec" disabled={envoi.enCours} onClick={() => setChoix('pasRegle')}>Ce n’est pas réglé</button>
       {erreur}
     </div>

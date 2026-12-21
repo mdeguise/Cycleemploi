@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 /* Module « Signalements » — styles propres (classes sig-*), les mêmes dans toutes les applications.
    Les couleurs passent par des variables : une application les redéfinit dans SA feuille (:root { --sig-brand: … })
    pour suivre son thème. Tailles en rem : le module suit la taille de police de l'application (postes POS). */
@@ -130,6 +130,7 @@
 .sig-mine-h { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .sig-mine-h h3 { margin: 0; font-size: 1rem; color: var(--sig-titre); }
 .sig-mine-detail .sig-original { max-height: none; margin-bottom: 0; }
+.sig-suivant { position: sticky; bottom: -.8rem; margin: auto -1rem -.8rem; padding: .5rem 1rem; display: flex; justify-content: flex-end; background: var(--sig-surface); border-top: 1px solid var(--sig-border); }
 .sig-original { border: 1px solid var(--sig-border); border-left: 4px solid var(--sig-brand); border-radius: 8px; background: var(--sig-surface); padding: .6rem .8rem; margin-bottom: .6rem; overflow-wrap: anywhere; }
 .sig-original-h { font-weight: 700; margin-bottom: .3rem; }
 .sig-original-sub { font-weight: 700; font-size: .8rem; color: var(--sig-muted); margin: .45rem 0 .2rem; }
@@ -158,6 +159,9 @@
 .sig-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .6rem; padding: .6rem .8rem; border: 1px solid var(--sig-warn-bd); background: var(--sig-warn-bg); border-radius: 6px; }
 .sig-confirm.sig-note { border-color: var(--sig-border); background: transparent; }
 .sig-precision .sig-label, .sig-precision textarea, .sig-precision .sig-kb { flex: 1 0 100%; }
+.sig-attente { margin-top: .4rem; }
+.sig-joint { flex: 1 0 100%; }
+.sig-joint:empty { display: none; }
 /* --- co-demandeurs (option CoDemandeurs) --- */
 .sig-co { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .sig-co.edition .sig-personnes { flex: 1 1 100%; }
@@ -225,3 +229,4 @@
   .sig-mine-list { border-right: 0; border-bottom: 1px solid var(--sig-border); }
   .sig-detail > section + section { border-left: 0; border-top: 1px solid var(--sig-border); }
 }
+.sig-list li.sig-groupe, .sig-list li.sig-groupe:hover { display: block; cursor: default; background: var(--sig-surface-2); color: var(--sig-muted); font-size: .78rem; font-weight: 700; text-transform: uppercase; padding: .35rem .6rem; }

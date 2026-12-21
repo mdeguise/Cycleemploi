@@ -1,4 +1,4 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { config } from './config';
 import { noterErreur } from './contexte';
 
@@ -178,8 +178,8 @@ export const apiSignalements = {
   nombreOuverts: () => requete<{ count: number }>('/api/issues/open-count'),
   lire: (id: number) => requete<Signalement>(`/api/issues/${id}`),
   suivre: (id: number, s: SuiviSignalement) => requete<Signalement>(`/api/issues/${id}`, { method: 'PUT', body: JSON.stringify(s) }),
-  confirmer: (id: number, regle: boolean, commentaire?: string) =>
-    requete<Signalement>(`/api/issues/${id}/confirmation`, { method: 'POST', body: JSON.stringify({ regle, commentaire: commentaire ?? null }) }),
+  confirmer: (id: number, regle: boolean, commentaire?: string, files?: PieceEnvoyee[]) =>
+    requete<Signalement>(`/api/issues/${id}/confirmation`, { method: 'POST', body: JSON.stringify({ regle, commentaire: commentaire ?? null, files: files ?? [] }) }),
   analyser: (id: number, a: AnalyseImpact) => requete<Signalement>(`/api/issues/${id}/analyse`, { method: 'PUT', body: JSON.stringify(a) }),
   approuver: (id: number, decision: 'APPROUVE' | 'PRECISIONS', compris: boolean, note: string | null) =>
     requete<Signalement>(`/api/issues/${id}/approbation`, { method: 'POST', body: JSON.stringify({ decision, compris, note }) }),

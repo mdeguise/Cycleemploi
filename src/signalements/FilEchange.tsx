@@ -1,18 +1,12 @@
-/* Fichier généré depuis D:\Github\Signalements 2ef0301 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
+/* Fichier généré depuis D:\Github\Signalements bda7dc6 — ne pas modifier ici (outils\Sync-Signalements.ps1). */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiSignalements, messageErreur, type MessageEchange, type Moi, type PieceEnvoyee, type Signalement, type StatutSignalement } from './api';
 import { rafraichir, useDonnees, useEnvoi } from './donnees';
-import { LIMITES, dateHeure, lireDataUrl, mo, taille, temps } from './regles';
+import { LIMITES, dateHeure, mo, taille, temps } from './regles';
+import { ListePieces, MAX_FICHIERS, useColler, usePieces } from './pieces';
 
 /** Clavier à l'écran (postes POS sans clavier) : affiche les touches qui modifient `valeur`. */
 export type RenduClavier = (valeur: string, changer: (v: string) => void) => ReactNode;
-
-// 5 fichiers au plus par message (tailles : moi.limites) ; le serveur revérifie le type et le contenu.
-const MAX_FICHIERS = 5;
-const EXT_OK = /\.(png|jpe?g|gif|webp|pdf|docx?|xlsx?|csv|txt)$/i;
-/** Un fichier sans extension (rapports d'Apropos) est accepté : le serveur reconnaît son contenu. */
-const accepte = (nom: string) => EXT_OK.test(nom) || !nom.includes('.');
-type EnAttente = { nom: string; taille: number; dataUrl: string };
 
 const TITRE_LIVRAISON: Partial<Record<StatutSignalement, string>> = {
   A_VALIDER: 'Correctif livré', FIXED: 'Réglé par l’équipe', REJECTED: 'Fermé par l’équipe', DUPLICATE: 'Fermé par l’équipe',
@@ -58,29 +52,16 @@ export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalemen
   const limites = useDonnees<Moi>('issues:moi', apiSignalements.moi).data?.limites ?? LIMITES;
   const [texte, setTexte] = useState('');
   const [aviser, setAviser] = useState(true);
-  const [fichiers, setFichiers] = useState<EnAttente[]>([]);
-  const [probleme, setProbleme] = useState<string | null>(null);
+  const pieces = usePieces(limites);
+  const { fichiers } = pieces;
   const [depot, setDepot] = useState(false);
   const entree = useRef<HTMLInputElement>(null);
-
-  async function ajouter(liste: File[]) {
-    const ajoutes: EnAttente[] = [];
-    let msg: string | null = null;
-    let total = fichiers.reduce((s, f) => s + f.taille, 0);
-    for (const f of liste) {
-      if (fichiers.length + ajoutes.length >= MAX_FICHIERS) { msg = `${MAX_FICHIERS} fichiers au plus par message.`; break; }
-      if (!accepte(f.name)) { msg = `« ${f.name} » : types acceptés = images, PDF, Word, Excel, CSV et texte (.txt).`; continue; }
-      if (f.size > limites.fichierMessage) { msg = `« ${f.name} » dépasse ${mo(limites.fichierMessage)}.`; continue; }
-      if (total + f.size > limites.message) { msg = `Les pièces jointes dépassent ${mo(limites.message)} au total.`; continue; }
-      try { ajoutes.push({ nom: f.name, taille: f.size, dataUrl: await lireDataUrl(f) }); total += f.size; } catch { msg = `« ${f.name} » est illisible.`; }
-    }
-    setProbleme(msg);
-    if (ajoutes.length > 0) setFichiers((c) => [...c, ...ajoutes]);
-  }
+  const zone = useRef<HTMLDivElement>(null);
+  useColler(zone, !sansReponse, pieces.ajouter);
 
   const envoi = useEnvoi(
     (corps: string, pieces: PieceEnvoyee[]) => apiSignalements.ecrire(issueId, { body: corps, notify: aviser, files: pieces }),
-    () => { setTexte(''); setFichiers([]); setProbleme(null); rafraichir(`issue-thread:${issueId}`); rafraichir('issues'); onEnvoye?.(); },
+    () => { setTexte(''); pieces.vider(); rafraichir(`issue-thread:${issueId}`); rafraichir('issues'); onEnvoye?.(); },
   );
   const lignes = q.data ?? [];
   const ancienne = q.data ? resolutionAncienne(signalement, lignes) : null;
@@ -138,34 +119,16 @@ export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalemen
       ])}
       {ancienne && ancienne.position === lignes.length && blocAncienne}
       {actions}
-      {!sansReponse && (<div className={`sig-msg-form${depot ? ' depot' : ''}`}
+      {!sansReponse && (<div ref={zone} className={`sig-msg-form${depot ? ' depot' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setDepot(true); }} onDragLeave={() => setDepot(false)}
-        onDrop={(e) => { e.preventDefault(); setDepot(false); void ajouter(Array.from(e.dataTransfer.files)); }}>
+        onDrop={(e) => { e.preventDefault(); setDepot(false); void pieces.ajouter(Array.from(e.dataTransfer.files)); }}>
         <textarea rows={compact ? 2 : 3} value={texte} maxLength={8000} onChange={(e) => setTexte(e.target.value)} aria-label="Votre réponse"
-          onPaste={(e) => {
-            const imgs = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
-            if (imgs.length === 0) return;
-            e.preventDefault();
-            const h = new Date().toISOString().slice(11, 19).replace(/:/g, '');
-            void ajouter(imgs.map((f, i) => new File([f], f.name && EXT_OK.test(f.name) ? f.name
-              : `capture-${h}-${i + 1}.${f.type.split('/')[1] === 'jpeg' ? 'jpg' : f.type.split('/')[1] || 'png'}`, { type: f.type })));
-          }}
-          placeholder={clavier ? 'Votre réponse…' : 'Votre réponse ou votre précision… (vous pouvez coller une image avec Ctrl+V ou déposer un fichier ici)'} />
+          placeholder={clavier ? 'Votre réponse…' : 'Votre réponse ou votre précision… (Ctrl+V colle une capture ; vous pouvez aussi déposer un fichier ici)'} />
         {clavier?.(texte, setTexte)}
-        {fichiers.length > 0 && (
-          <div className="sig-doc-list" style={{ marginTop: '.4rem' }}>
-            {fichiers.map((f, i) => (
-              <span key={i} className="sig-chip">
-                <span className="sig-chip-name">{f.nom}</span><span className="sig-muted">{taille(f.taille)}</span>
-                <button type="button" className="sig-chip-x" aria-label={`Retirer ${f.nom}`} title="Retirer" onClick={() => setFichiers((c) => c.filter((_, j) => j !== i))}>✕</button>
-              </span>
-            ))}
-          </div>
-        )}
-        {probleme && <div className="sig-err" role="alert" style={{ marginTop: '.4rem' }}>{probleme}</div>}
+        <ListePieces pieces={pieces} />
         <div className="sig-row">
           <button type="button" className="sig-btn" disabled={envoi.enCours || !peutEnvoyer}
-            onClick={() => void envoi.lancer(texte, fichiers.map((f) => ({ fileName: f.nom, dataUrl: f.dataUrl })))}>
+            onClick={() => void envoi.lancer(texte, pieces.aEnvoyer())}>
             {envoi.enCours ? 'Envoi…' : 'Envoyer'}
           </button>
           {!clavier && (
@@ -173,14 +136,14 @@ export function FilEchange({ issueId, nomDemandeur, compact, clavier, signalemen
               Joindre
             </button>
           )}
-          <input ref={entree} type="file" multiple hidden onChange={(e) => { void ajouter(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+          <input ref={entree} type="file" multiple hidden onChange={(e) => { void pieces.ajouter(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
           <label className="sig-check">
             <input type="checkbox" checked={aviser} onChange={(e) => setAviser(e.target.checked)} />
             Aviser l’autre personne par courriel
           </label>
           {envoi.erreur != null && <span className="sig-err-text" role="alert">{messageErreur(envoi.erreur)}</span>}
         </div>
-        {!clavier && <div className="sig-muted" style={{ marginTop: '.25rem' }}>Jusqu’à {MAX_FICHIERS} fichiers de {mo(limites.fichierMessage)} ({mo(limites.message)} au total) : images, PDF, Word, Excel, CSV, texte (.txt).</div>}
+        {!clavier && <div className="sig-muted" style={{ marginTop: '.25rem' }}>Ctrl+V colle une capture n’importe où dans ce signalement. Jusqu’à {MAX_FICHIERS} fichiers de {mo(limites.fichierMessage)} ({mo(limites.message)} au total) : images, PDF, Word, Excel, CSV, texte (.txt).</div>}
       </div>)}
     </div>
   );
