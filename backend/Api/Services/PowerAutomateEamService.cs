@@ -100,7 +100,8 @@ public class PowerAutomateEamService : IDynamicsEamService
             // No JSON body (e.g. a plain 202 Accepted) — not an error, just nothing to report back.
         }
 
-        return $"(soumis via webhook, ID D365 non retourné — statut {(int)response.StatusCode})";
+        // EamNumberSync replaces this text with the WREF number once the flow has written it on the Freshdesk ticket.
+        return $"{EamNumberSync.PendingPrefix}, ID D365 non retourné — statut {(int)response.StatusCode})";
     }
 
     /// <summary>Every string here is non-nullable and defaults to "" ON PURPOSE.

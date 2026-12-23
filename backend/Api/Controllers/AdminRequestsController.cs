@@ -271,6 +271,8 @@ public class AdminRequestsController : ControllerBase
                     .OrderBy(t => t.Kind).Select(Ref).ToList(),
                 Tdx = created.Where(t => t.Kind is TicketKind.Tdx or TicketKind.D365Access)
                     .OrderBy(t => t.Kind).ThenBy(t => t.RequestEmployeeId).Select(Ref).ToList(),
+                Eam = created.Where(t => t.Kind == TicketKind.D365Badge && t.TicketNumber!.StartsWith("WREF", StringComparison.Ordinal))
+                    .OrderBy(t => t.RequestEmployeeId).Select(Ref).ToList(),
                 FailedCount = tickets.Count(t => t.Outcome == TicketOutcome.Failed)
             });
         }
@@ -472,5 +474,14 @@ public class AdminRequestsController : ControllerBase
     {
         if (!await CanRetryAsync(ct)) return Forbid();
         return Ok(await watcher.RunOnceAsync(dryRun, ct));
+    }
+
+    /// <summary>Admin only. Looks for the EAM task numbers now (it also runs by itself every five minutes).
+    /// ?dryRun=true only lists what it found.</summary>
+    [HttpPost("eam-numbers/run")]
+    public async Task<ActionResult<EamNumberSyncResult>> RunEamNumberSync([FromServices] IEamNumberSync sync, CancellationToken ct, [FromQuery] bool dryRun = false)
+    {
+        if (!await CanRetryAsync(ct)) return Forbid();
+        return Ok(await sync.RunOnceAsync(dryRun, ct));
     }
 }

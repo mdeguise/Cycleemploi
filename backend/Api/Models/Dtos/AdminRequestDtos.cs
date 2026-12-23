@@ -131,6 +131,10 @@ public class TicketViewRowDto
     public List<TicketRefDto> Freshdesk { get; set; } = [];
     public List<TicketRefDto> Tdx { get; set; } = [];
 
+    /// <summary>EAM task numbers (WREF…) of the badge/alarm lines, once known. No live status: the app has no access to
+    /// D365.</summary>
+    public List<TicketRefDto> Eam { get; set; } = [];
+
     /// <summary>Tickets whose creation FAILED, so the row can show that a number is missing rather
     /// than simply showing fewer tickets than expected.</summary>
     public int FailedCount { get; set; }

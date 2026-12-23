@@ -360,6 +360,37 @@ public class FreshdeskService : IFreshdeskService
         }
     }
 
+    public async Task<IReadOnlyList<string>> GetPrivateNotesAsync(long ticketId, CancellationToken ct)
+    {
+        const int PageSize = 100, MaxPages = 5;
+        var notes = new List<string>();
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Get,
+                $"https://{_options.Subdomain}/api/v2/tickets/{ticketId}/conversations?per_page={PageSize}&page={page}");
+            requestMessage.Headers.Authorization = new AuthenticationHeaderValue(
+                "Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes($"{_options.ApiKey}:X")));
+
+            using var response = await _http.SendAsync(requestMessage, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new FreshdeskTicketException($"Freshdesk returned {(int)response.StatusCode} {response.ReasonPhrase} while reading the notes of ticket {ticketId}.");
+            }
+
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            foreach (var c in doc.RootElement.EnumerateArray())
+            {
+                if (c.TryGetProperty("private", out var isPrivate) && isPrivate.ValueKind == JsonValueKind.True
+                    && c.TryGetProperty("body_text", out var text) && text.ValueKind == JsonValueKind.String)
+                {
+                    notes.Add(text.GetString()!);
+                }
+            }
+            if (doc.RootElement.GetArrayLength() < PageSize) break;
+        }
+        return notes;
+    }
+
     private static string? JoinOrNull(IEnumerable<string>? values)
     {
         var list = values?.ToList();

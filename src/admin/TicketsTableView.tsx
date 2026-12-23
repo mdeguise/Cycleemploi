@@ -34,6 +34,23 @@ function TicketCell({ tickets }: { tickets: TicketRefDto[] }) {
   );
 }
 
+/** EAM numbers carry no open/closed badge: the app cannot read D365. */
+function EamCell({ tickets }: { tickets: TicketRefDto[] }) {
+  if (tickets.length === 0) return <span style={{ color: 'var(--muted, #888)' }}>—</span>;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {tickets.map((t) => (
+        <div key={t.requestTicketId} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{t.ticketNumber}</span>
+          {tickets.length > 1 && t.employeeName && (
+            <span style={{ color: 'var(--muted, #666)', fontSize: 12 }}>{t.employeeName}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The flat operational view: one row per request, every Freshdesk and TDX number with its live
  *  state. Deliberately does NOT repeat the request's entered data — that is what the detail view is
  *  for; this one is for scanning ticket numbers and spotting what is still open. */
@@ -70,12 +87,13 @@ export function TicketsTableView({
               <th style={{ padding: '8px 10px' }}>Employé(s)</th>
               <th style={{ padding: '8px 10px' }}>Billets Freshdesk</th>
               <th style={{ padding: '8px 10px' }}>Billets TDX</th>
+              <th style={{ padding: '8px 10px' }}>Tâche EAM</th>
               <th style={{ padding: '8px 10px' }}></th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={5} style={{ padding: 12 }}>Aucune demande ne correspond aux filtres.</td></tr>
+              <tr><td colSpan={6} style={{ padding: 12 }}>Aucune demande ne correspond aux filtres.</td></tr>
             )}
             {rows.map((row) => (
               <tr
@@ -98,6 +116,7 @@ export function TicketsTableView({
                 <td style={{ padding: '8px 10px' }}>{row.employeeNames.join(', ') || '—'}</td>
                 <td style={{ padding: '8px 10px' }}><TicketCell tickets={row.freshdesk} /></td>
                 <td style={{ padding: '8px 10px' }}><TicketCell tickets={row.tdx} /></td>
+                <td style={{ padding: '8px 10px' }}><EamCell tickets={row.eam} /></td>
                 <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {row.failedCount > 0 && (
                     <span style={{ background: 'var(--tremblant-red-dark, #b00)', color: '#fff', borderRadius: 10, padding: '2px 8px', fontSize: 12 }}>

@@ -36,6 +36,10 @@ public interface IFreshdeskService
     /// page. A failure returns Unknown, which the UI shows as such rather than guessing.</summary>
     Task<LiveTicketStatus> GetTicketStatusAsync(long ticketId, CancellationToken ct);
 
+    /// <summary>Plain text of the ticket's private notes, oldest first. Public replies are left out on purpose: the
+    /// requester can write those. Throws on failure.</summary>
+    Task<IReadOnlyList<string>> GetPrivateNotesAsync(long ticketId, CancellationToken ct);
+
     /// <summary>Adds files to an already-created ticket (Freshdesk's PUT .../tickets/{id} with
     /// multipart attachments — there is no separate "create ticket with attachments" call in this
     /// app, since Documents justificatifs are uploaded in a follow-up request after the main

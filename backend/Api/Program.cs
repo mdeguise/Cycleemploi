@@ -72,6 +72,8 @@ builder.Services.AddScoped<IPositionWatcher, PositionWatcher>();
 // Not in development: a local run must never comment real TDX tickets on its own.
 if (!builder.Environment.IsDevelopment()) builder.Services.AddHostedService<PositionWatchService>();
 builder.Services.AddScoped<ITicketStatusService, TicketStatusService>();
+builder.Services.AddScoped<IEamNumberSync, EamNumberSync>();
+if (!builder.Environment.IsDevelopment()) builder.Services.AddHostedService<EamNumberSyncService>();
 
 // --- Ticket-system integrations (submit-time, best-effort — see RequestsController.Submit) ---
 builder.Services.Configure<FreshdeskOptions>(builder.Configuration.GetSection("Freshdesk"));

@@ -595,6 +595,8 @@ export interface TicketViewRowDto {
   employeeNames: string[];
   freshdesk: TicketRefDto[];
   tdx: TicketRefDto[];
+  /** EAM task numbers (WREF…), once known. */
+  eam: TicketRefDto[];
   failedCount: number;
 }
 
